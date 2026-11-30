@@ -396,6 +396,40 @@
     transform: translateX(4px);
   }
 }
+/* the Appetizer is over: the same slip, still and faded, a red "Ended" tag on its corner; nothing to click */
+.ld-ap__slip.is-ended {
+  cursor: default;
+  animation: none;
+}
+.ld-ap__slip.is-ended:hover,
+.ld-ap__slip.is-ended:active {
+  transform: none;
+  box-shadow: var(--sh-5);
+}
+.ld-ap__slip.is-ended > :not(.ld-ap__ended, .ld-ap__tape) {
+  opacity: 0.55;
+}
+.ld-ap__ended {
+  position: absolute;
+  top: -16px;
+  right: -10px;
+  rotate: 7deg;
+  padding: 3px 14px 2px;
+  /* the card's own stamp red: the paper is cream in either theme */
+  border: 4px double #c42f2f;
+  border-radius: 8px;
+  background: var(--cream);
+  box-shadow: var(--sh-2);
+  font-family: var(--font-display);
+  font-variation-settings: var(--fv-display);
+  font-weight: 800;
+  font-size: clamp(18px, 6.4cqi, 24px);
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #c42f2f;
+}
 /* below 900 px the hero is one column: the slip is a card as wide as the hero card, under it, the round sticker
    beside its foot (a phone: pinned on its corner) */
 @media (max-width: 899px) {

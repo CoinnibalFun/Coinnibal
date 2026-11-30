@@ -24,10 +24,10 @@ const HASH = '#appetizer';
  * The Appetizer's order slip, taped in the hero (Landing.tsx): "Early cards are out", and the visitor's own card
  * number once they hold one (with the step left while its post link is not in). A big chit with a slow wiggle and a
  * shine every few seconds (CSS, transform only, off with reduced motion). It opens the sheet; `/#appetizer` (where a
- * shared card's page sends people) scrolls to it and opens it once the settings are in. Rendered only while
- * `appetizerOpen`.
+ * shared card's page sends people) scrolls to it and opens it once the settings are in. With `appetizerOpen` off
+ * (`ended`) the slip stays where it is with an "Ended" tag over it, and nothing opens.
  */
-export function AppetizerSlip({ ready, xHandle, postUrl }: { ready: boolean; xHandle: string; postUrl: string | null }) {
+export function AppetizerSlip({ ended, ready, xHandle, postUrl }: { ended: boolean; ready: boolean; xHandle: string; postUrl: string | null }) {
   const t = useT();
   const mine = useStoredAppetizer();
   const [open, setOpen] = useState(false);
@@ -39,20 +39,37 @@ export function AppetizerSlip({ ready, xHandle, postUrl }: { ready: boolean; xHa
     setOpen(true);
   };
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || ended) return;
     const fromHash = () => {
       if (location.hash === HASH) show();
     };
     fromHash();
     window.addEventListener('hashchange', fromHash);
     return () => window.removeEventListener('hashchange', fromHash);
-  }, [ready]);
+  }, [ready, ended]);
   const close = () => {
     setOpen(false);
     // the link's hash is spent: a reload does not open the sheet again
     if (location.hash === HASH) history.replaceState(history.state, '', location.pathname + location.search);
   };
   const no = mine ? String(mine.no).padStart(4, '0') : '';
+  if (ended) {
+    return (
+      <div className="ld-ap" id="appetizer">
+        <div className="ld-ap__slip is-ended" data-testid="ld-appetizer-ended">
+          <Tape className="ld-ap__tape" rotate={-5} width={96} />
+          <span className="ld-ap__plate" aria-hidden="true">
+            <CoinCharacter paint="sun" mood="happy" size={80} look={[-2, 1]} blink={false} />
+          </span>
+          <span className="ld-ap__text">
+            <span className="ld-ap__kicker mono">{t('ld.ap.slipEndedKicker')}</span>
+            <span className="ld-ap__title">{t('ld.ap.slipEndedTitle')}</span>
+          </span>
+          <span className="ld-ap__ended">{t('ld.ap.slipEnded')}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="ld-ap" id="appetizer">
       <button
