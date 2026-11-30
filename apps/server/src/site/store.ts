@@ -186,6 +186,11 @@ const iso = (ms: number | null) => (ms === null ? '' : new Date(ms).toISOString(
 export const SETTINGS_LAUNCH = 1;
 /** What the public launch closes, once, in a settings file saved before it. */
 const LAUNCH_CLOSED = { wlOpen: false, collabOpen: false, mintOpen: false, gameAccess: 'admins' } as const satisfies Partial<SiteSettings>;
+/**
+ * The marker `settings.json` carries (`appetizerServed`) once the end of the Appetizer below has run: a file saved
+ * without it has its cards closed once (they were open by default until then); the admin may reopen them.
+ */
+export const SETTINGS_APPETIZER_SERVED = 1;
 
 export interface SiteStoreOptions {
   /** Wall clock (Unix ms); tests inject one. */
@@ -283,6 +288,13 @@ export class SiteStore {
         this.log('site: public launch: WL, collab, mint and the game are now closed to visitors; reopen each in /admin, Settings');
         this.save('settings');
       }
+      // every early card is served, once: a file saved before has the cards closed and the marker saved, so the
+      // admin's later choice is kept
+      if ((settings as { appetizerServed?: unknown }).appetizerServed !== SETTINGS_APPETIZER_SERVED) {
+        if (this.settingsV.appetizerOpen) this.log('site: the Appetizer is served: no new early cards; reopen in /admin, Settings');
+        this.settingsV = { ...this.settingsV, appetizerOpen: false };
+        this.save('settings');
+      }
     }
     const tasks = this.read('tasks', (x) => (Array.isArray(x) ? (x as WlTask[]) : null));
     if (tasks) {
@@ -314,7 +326,7 @@ export class SiteStore {
   private save(file: keyof typeof SITE_FILES): void {
     const p = this.path(file);
     if (!p) return;
-    const data = file === 'settings' ? { ...this.settingsV, launch: SETTINGS_LAUNCH } : file === 'tasks' ? this.tasksV : file === 'wl' ? this.wl : this.collabs;
+    const data = file === 'settings' ? { ...this.settingsV, launch: SETTINGS_LAUNCH, appetizerServed: SETTINGS_APPETIZER_SERVED } : file === 'tasks' ? this.tasksV : file === 'wl' ? this.wl : this.collabs;
     mkdirSync(join(this.dataDir!, 'site'), { recursive: true });
     const tmp = `${p}.tmp`;
     writeFileSync(tmp, JSON.stringify(data));

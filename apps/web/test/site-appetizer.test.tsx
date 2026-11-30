@@ -68,11 +68,21 @@ async function ordered(dialog: HTMLElement, handle = 'Satoshi_Nibbles') {
 }
 
 describe('the Appetizer on the landing', { timeout: 30_000 }, () => {
-  it('shows the slip in the hero while it is open, and nothing while it is closed', async () => {
+  it('shows the slip in the hero while it is open; closed, the same slip reads "Ended" and opens nothing', async () => {
     serve(false);
     const { unmount } = render(<Landing />);
-    await waitFor(() => expect(document.querySelector('.ld-ap')).toBeNull());
-    expect(document.getElementById('appetizer')).toBeNull();
+    const ended = await screen.findByTestId('ld-appetizer-ended');
+    expect(ended.textContent).toContain('Early cards');
+    expect(ended.textContent).not.toContain('Now serving');
+    expect(ended.textContent).toContain('Ended');
+    expect(ended.textContent).not.toContain('Claim yours');
+    expect(ended.closest('.ld-hero')).toBeTruthy();
+    // not a button, nothing to open
+    expect(ended.tagName).toBe('DIV');
+    expect(document.querySelector('#appetizer button')).toBeNull();
+    fireEvent.click(ended);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByTestId('ld-appetizer')).toBeNull();
     unmount();
     resetSiteSettings();
     serve(true);

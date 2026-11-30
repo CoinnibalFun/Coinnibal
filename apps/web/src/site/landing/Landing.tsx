@@ -103,7 +103,7 @@ function Hero({
   gameAccess: GameAccess;
   handle: string;
   sound: ReturnType<typeof useLandingSound>;
-  /** The Appetizer's slip: shown while `appetizerOpen`; `ready` once the server's settings are in. */
+  /** The Appetizer's slip (`open`: `appetizerOpen`, else it reads "Ended"); `ready` once the server's settings are in. */
   appetizer: { open: boolean; ready: boolean; postUrl: string | null };
 }) {
   const reduced = useReducedMotion();
@@ -193,7 +193,8 @@ function Hero({
             </Sticker>
           </motion.div>
           {/* the Appetizer's order slip: under the round sticker on a wide screen, beside it under the card on a phone */}
-          {appetizer.open && <AppetizerSlip ready={appetizer.ready} xHandle={handle} postUrl={appetizer.postUrl} />}
+          {/* the Appetizer's order slip; once it is over, the same slip with an "Ended" tag, nothing to click */}
+          <AppetizerSlip ended={!appetizer.open} ready={appetizer.ready} xHandle={handle} postUrl={appetizer.postUrl} />
         </div>
         <CoinPond still={reduced} events={{ onEat: sound.chomp }} />
         {/* both hints are in the HTML; CSS shows the mouse one where the pointer is a mouse, and neither with reduced

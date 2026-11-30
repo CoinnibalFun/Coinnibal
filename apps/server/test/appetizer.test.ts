@@ -9,7 +9,7 @@ import { Limiter } from '../src/net/limiter';
 import { AppetizerService, appetizerPage, claimHandle, claimWallet, parsePostUrl, postCarriesCard } from '../src/site/appetizer';
 import type { XFetch } from '../src/xlink';
 import type { SiteLimits } from '../src/site/routes';
-import { SITE_FILES, SiteStore } from '../src/site/store';
+import { SETTINGS_APPETIZER_SERVED, SETTINGS_LAUNCH, SITE_FILES, SiteStore } from '../src/site/store';
 import { ArenaChain, arena } from './helpers';
 import { testSigner } from './signers';
 
@@ -65,6 +65,8 @@ async function harness(limits: Partial<SiteLimits> = {}): Promise<Harness> {
     apiLimiter: roomy(),
     xFetch,
   });
+  // every card is served by default (SITE_SETTINGS_DEFAULT): these tests hand cards out, as an admin who reopened them
+  app.site.store.updateSettings({ appetizerOpen: true });
   const port = await app.listen();
   const call: Harness['call'] = async (method, path, opts = {}) => {
     const headers: Record<string, string> = {};
@@ -104,7 +106,8 @@ describe('the Appetizer: claims, post links, the share page and the admin list',
     rmSync(h.dir, { recursive: true, force: true });
   });
 
-  it('is open by default, also while the rest of the site is closed', async () => {
+  it('is closed by default (every card served); reopened, it is open while the rest of the site is closed', async () => {
+    expect(new SiteStore(null).settings.appetizerOpen).toBe(false);
     const s = (await h.call('GET', '/api/site/settings')).body.settings;
     expect(s.appetizerOpen).toBe(true);
     expect(s).toMatchObject({ wlOpen: false, collabOpen: false, mintOpen: false, gameAccess: 'admins' });
@@ -519,15 +522,25 @@ describe('the Appetizer: limits and fallbacks', () => {
     rmSync(h.dir, { recursive: true, force: true });
   });
 
-  it('the public launch switch leaves the appetizer open', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'coinnibal-appetizer-launch-'));
+  it('every card is served, once: an older settings file has its cards closed; after that the admin decides', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'coinnibal-appetizer-served-'));
     mkdirSync(join(dir, 'site'), { recursive: true });
-    writeFileSync(join(dir, SITE_FILES.settings), JSON.stringify({ wlOpen: true, collabOpen: true, gameAccess: 'public', xHandle: 'coinnibalfun' }));
-    const s = new SiteStore(dir);
-    expect(s.settings).toMatchObject({ wlOpen: false, collabOpen: false, gameAccess: 'admins', appetizerOpen: true });
+    // the live server while the cards were out: open, the launch marker saved, no Appetizer marker
+    writeFileSync(join(dir, SITE_FILES.settings), JSON.stringify({ wlOpen: true, appetizerOpen: true, gameAccess: 'holders', xHandle: 'coinnibalfun', launch: SETTINGS_LAUNCH }));
+    const logs: string[] = [];
+    const s = new SiteStore(dir, { log: (m) => logs.push(m) });
+    expect(s.settings).toMatchObject({ appetizerOpen: false, wlOpen: true, gameAccess: 'holders' });
+    expect(logs.filter((m) => /Appetizer is served/.test(m))).toHaveLength(1);
+    const onDisk = () => JSON.parse(readFileSync(join(dir, SITE_FILES.settings), 'utf8'));
+    expect(onDisk()).toMatchObject({ appetizerOpen: false, appetizerServed: SETTINGS_APPETIZER_SERVED });
+    expect('appetizerServed' in s.settings).toBe(false);
+    // the admin reopens them: a restart keeps that and logs nothing
+    s.updateSettings({ appetizerOpen: true });
+    const again: string[] = [];
+    expect(new SiteStore(dir, { log: (m) => again.push(m) }).settings.appetizerOpen).toBe(true);
+    expect(again).toEqual([]);
     s.updateSettings({ appetizerOpen: false });
     expect(new SiteStore(dir).settings.appetizerOpen).toBe(false);
-    expect(JSON.parse(readFileSync(join(dir, SITE_FILES.settings), 'utf8')).appetizerOpen).toBe(false);
     expect(() => s.updateSettings({ appetizerOpen: 'yes' })).toThrow();
     rmSync(dir, { recursive: true, force: true });
   });

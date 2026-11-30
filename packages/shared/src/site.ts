@@ -33,7 +33,7 @@ export interface SiteSettings {
   wlOpen: boolean;
   /** Collab applications accepted (the landing's Collab button reads it). */
   collabOpen: boolean;
-  /** Appetizer cards handed out (`appetizer.ts`; the landing's card stand reads it). */
+  /** Appetizer cards handed out (`appetizer.ts`; the landing's card stand reads it). Off: the landing shows "All served". */
   appetizerOpen: boolean;
   /** Visitors see the mint page (and every link to it). */
   mintOpen: boolean;
@@ -59,7 +59,7 @@ export const PREVIOUS_APPETIZER_POST_URLS: readonly string[] = ['https://x.com/C
 export const SITE_SETTINGS_DEFAULT: SiteSettings = {
   wlOpen: false,
   collabOpen: false,
-  appetizerOpen: true,
+  appetizerOpen: false,
   mintOpen: false,
   gameAccess: GAME_ACCESS_DEFAULT,
   xHandle: SITE_X_HANDLE_DEFAULT,
