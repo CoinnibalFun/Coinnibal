@@ -88,7 +88,8 @@ The live values are always served by the site at [`/api/config`](https://coinnib
 - **Share cards.** Result and kill cards drawn by the server and opened in X's composer; players can link their X
   account to their coin.
 - **The Appetizer.** A numbered early card for early fans, served on the site and shared on X. It has ended: the
-  landing shows its slip marked "Ended" and no new card is handed out (`/admin` → Settings can reopen it).
+  landing shows its slip marked "Ended" and no new card is handed out (`/admin` → Settings can reopen it). In
+  `/admin` → Appetizers the team approves or rejects each card (a rejected one stays listed and marked).
 
 ## Architecture
 

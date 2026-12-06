@@ -286,10 +286,37 @@ describe('the Appetizer: claims, post links, the share page and the admin list',
     expect(r.headers.get('content-type')).toContain('text/csv');
     expect(r.headers.get('content-disposition')).toMatch(/attachment; filename="coinnibal-appetizers-\d{4}-\d{2}-\d{2}\.csv"/);
     const lines = r.text.trim().split('\r\n');
-    expect(lines[0]).toBe('no,handle,wallet,claimed,followed,liked,post,post_verified,complete,views');
+    expect(lines[0]).toBe('no,handle,wallet,claimed,followed,liked,post,post_verified,complete,views,review,reviewed');
     expect(lines).toHaveLength(4);
-    expect(lines[1]).toMatch(new RegExp(`^1,Nibbler_01,${alice},(\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z),\\1,,https://x.com/Nibbler_01/status/42,yes,yes,\\d+$`));
-    expect(lines[2]).toMatch(/^2,CoinFan,0x[0-9a-fA-F]{40},([^,]+),\1,\1,,,no,0$/);
+    expect(lines[1]).toMatch(new RegExp(`^1,Nibbler_01,${alice},(\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z),\\1,,https://x.com/Nibbler_01/status/42,yes,yes,\\d+,pending,$`));
+    expect(lines[2]).toMatch(/^2,CoinFan,0x[0-9a-fA-F]{40},([^,]+),\1,\1,,,no,0,pending,$/);
+  });
+
+  it('approves and rejects cards: kept and marked, counted, filtered, in the CSV, and taken back', async () => {
+    const code = first.card.code;
+    const path = `/api/admin/appetizers/${code}/review`;
+    expect((await h.call('PUT', path, { wallet: alice, body: { review: 'approved' } })).status).toBe(403);
+    expect((await h.call('PUT', `/api/admin/appetizers/AAAAAAAAAA/review`, { wallet: h.admin, body: { review: 'approved' } })).status).toBe(404);
+    expect((await h.call('PUT', path, { wallet: h.admin, body: { review: 'maybe' } })).status).toBe(400);
+    expect((await h.call('POST', path, { wallet: h.admin, body: { review: 'approved' } })).status).toBe(405);
+    const r = await h.call('PUT', path, { wallet: h.admin, body: { review: 'rejected' } });
+    expect(r.status).toBe(200);
+    const body = r.body as { entry: AppetizerList['items'][number]; approved: number; rejected: number };
+    expect(body.entry).toMatchObject({ code, review: 'rejected' });
+    expect(body.entry.reviewedAt).toEqual(expect.any(Number));
+    expect(body).toMatchObject({ approved: 0, rejected: 1 });
+    // the card itself stays: its page and its owner's claim
+    expect((await h.call('GET', `/appetizer/${code}`)).status).toBe(200);
+    const list = (await h.call('GET', '/api/admin/appetizers?review=rejected', { wallet: h.admin })).body as AppetizerList;
+    expect(list.items.map((e) => e.code)).toEqual([code]);
+    expect(list).toMatchObject({ total: 3, approved: 0, rejected: 1 });
+    expect(((await h.call('GET', '/api/admin/appetizers?review=pending', { wallet: h.admin })).body as AppetizerList).items).toHaveLength(2);
+    expect((await h.call('GET', '/api/admin/appetizers?review=nope', { wallet: h.admin })).status).toBe(400);
+    expect((await h.call('GET', '/api/admin/appetizers.csv', { wallet: h.admin })).text.split('\r\n')[1]).toMatch(/,rejected,\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
+    // approved instead, then back to pending (no date)
+    expect(((await h.call('PUT', path, { wallet: h.admin, body: { review: 'approved' } })).body as typeof body)).toMatchObject({ entry: { review: 'approved' }, approved: 1, rejected: 0 });
+    const back = (await h.call('PUT', path, { wallet: h.admin, body: { review: 'pending' } })).body as typeof body;
+    expect(back).toMatchObject({ entry: { review: 'pending', reviewedAt: null }, approved: 0, rejected: 0 });
   });
 
   it('redates a card: today on the card and its image URL, the same number, link and post', async () => {
@@ -311,7 +338,7 @@ describe('the Appetizer: claims, post links, the share page and the admin list',
 
   it('deletes a card: gone from the list, the page and the image; its number is not handed out again', async () => {
     const code = first.card.code;
-    expect((await h.call('DELETE', `/api/admin/appetizers/${code}`, { wallet: h.admin })).body).toEqual({ ok: true, total: 2, posted: 0, verified: 0 });
+    expect((await h.call('DELETE', `/api/admin/appetizers/${code}`, { wallet: h.admin })).body).toEqual({ ok: true, total: 2, posted: 0, verified: 0, approved: 0, rejected: 0 });
     expect((await h.call('DELETE', `/api/admin/appetizers/${code}`, { wallet: h.admin })).status).toBe(404);
     expect((await h.call('GET', `/appetizer/${code}`)).status).toBe(404);
     expect((await h.call('GET', `/appetizer/${code}.png`)).status).toBe(404);
@@ -425,8 +452,8 @@ describe('the Appetizer: limits and fallbacks', () => {
     const wallet = testSigner().address;
     writeFileSync(file, JSON.stringify({ v: 1, next: 2, cards: [{ code: 'OldCard001', no: 1, handle: 'old_fan', at: 1000, wallet, post: null, postedAt: null, views: 3 }] }));
     const s = new AppetizerService({ path: file, baseUrl: () => '' });
-    expect(s.list().items).toEqual([{ code: 'OldCard001', no: 1, handle: 'old_fan', at: 1000, wallet, post: null, postedAt: null, postVerified: false, followedAt: null, likedAt: null, views: 3 }]);
-    expect(s.csv().trim().split('\r\n')[1]).toBe(`1,old_fan,${wallet},1970-01-01T00:00:01.000Z,,,,,no,3`);
+    expect(s.list().items).toEqual([{ code: 'OldCard001', no: 1, handle: 'old_fan', at: 1000, wallet, post: null, postedAt: null, postVerified: false, followedAt: null, likedAt: null, views: 3, review: 'pending', reviewedAt: null }]);
+    expect(s.csv().trim().split('\r\n')[1]).toBe(`1,old_fan,${wallet},1970-01-01T00:00:01.000Z,,,,,no,3,pending,`);
     rmSync(dir, { recursive: true, force: true });
   });
 

@@ -24,7 +24,9 @@
  * - `GET /appetizer/<code>`: the share page (Open Graph / Twitter `summary_large_image` tags, the card as its image)
  *   that sends a person on to the landing page; `GET /appetizer/<code>.png`: the card, `APPETIZER_IMAGE` px.
  * - Admin (session): `GET /api/admin/appetizers?offset&limit` → `AppetizerList` (newest first);
- *   `GET /api/admin/appetizers.csv`; `DELETE /api/admin/appetizers/<code>`.
+ *   `GET /api/admin/appetizers.csv`; `DELETE /api/admin/appetizers/<code>`; `PUT /api/admin/appetizers/<code>/review`
+ *   (`AppetizerReviewRequest`) approves or rejects a card (a rejected card stays listed, marked, and out of the
+ *   approved count; `pending` takes the decision back).
  */
 
 export const APPETIZER_LIMITS = {
@@ -114,6 +116,15 @@ export interface AppetizerOurPostResponse {
   post: AppetizerOurPost | null;
 }
 
+/** The admin's decision on a card: `pending` until approved or rejected (a rejected card broke the rules). */
+export type AppetizerReview = 'pending' | 'approved' | 'rejected';
+export const APPETIZER_REVIEWS: readonly AppetizerReview[] = ['pending', 'approved', 'rejected'];
+
+/** `PUT /api/admin/appetizers/<code>/review`. */
+export interface AppetizerReviewRequest {
+  review: AppetizerReview;
+}
+
 /** One card as the admin reads it. */
 export interface AppetizerEntry extends AppetizerCard {
   /** EIP-55. */
@@ -129,6 +140,10 @@ export interface AppetizerEntry extends AppetizerCard {
   followedAt: number | null;
   /** How many times the share image was fetched (X fetches it as a post is written). */
   views: number;
+  /** The admin's decision (`pending` until one is made). */
+  review: AppetizerReview;
+  /** Unix ms, when the decision was made; null while pending. */
+  reviewedAt: number | null;
 }
 
 /** `GET /api/admin/appetizers`. */
@@ -139,6 +154,10 @@ export interface AppetizerList {
   posted: number;
   /** Cards whose post X showed carrying the card's link. */
   verified: number;
+  /** Cards the admin approved. */
+  approved: number;
+  /** Cards the admin rejected. */
+  rejected: number;
 }
 
 /** The share page of a card. */

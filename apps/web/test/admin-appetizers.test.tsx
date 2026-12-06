@@ -1,4 +1,4 @@
-import type { AppetizerEntry } from '@coinnibal/shared';
+import type { AppetizerEntry, AppetizerReview } from '@coinnibal/shared';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ import { SETTINGS, installDomStubs, mockFetch, type Call } from './site-helpers'
 const api = adminApi('admin-token');
 const W1 = '0xAbCdEf0123456789aBcDeF0123456789AbCdEf01';
 const W2 = '0x1111111111111111111111111111111111111111';
-const card = (over: Partial<AppetizerEntry>): AppetizerEntry => ({ code: 'AAAAAAAAAA', no: 1, handle: 'Nibbler_01', at: Date.UTC(2026, 10, 20, 12), wallet: W1, post: null, postedAt: null, postVerified: false, followedAt: Date.UTC(2026, 10, 20, 12), likedAt: null, views: 0, ...over });
+const card = (over: Partial<AppetizerEntry>): AppetizerEntry => ({ code: 'AAAAAAAAAA', no: 1, handle: 'Nibbler_01', at: Date.UTC(2026, 10, 20, 12), wallet: W1, post: null, postedAt: null, postVerified: false, followedAt: Date.UTC(2026, 10, 20, 12), likedAt: null, views: 0, review: 'pending', reviewedAt: null, ...over });
 
 let restore = () => {};
 let calls: Call[] = [];
@@ -32,12 +32,12 @@ describe('admin: the Appetizers drawer', () => {
       card({ followedAt: null }),
       card({ code: 'DDDDDDDDDD', no: 3, handle: 'Unchecked', wallet: W2, post: 'https://x.com/Unchecked/status/43', postedAt: 3 }),
     ];
-    ({ calls, restore } = mockFetch({ 'GET /api/admin/appetizers': { items, total: 3, posted: 2, verified: 1 } }));
+    ({ calls, restore } = mockFetch({ 'GET /api/admin/appetizers': { items, total: 3, posted: 2, verified: 1, approved: 0, rejected: 0 } }));
     ui(<AppetizersTab api={api} />);
     const rows = await screen.findAllByTestId('admin-appetizer-row');
     expect(rows).toHaveLength(3);
-    expect(screen.getByTestId('admin-appetizers-totals').textContent).toBe('3 cards · 2 complete · 1 verified');
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['No.', 'Handle', 'Wallet', 'Claimed', 'Followed', 'Liked', 'Post', 'Verified', 'Views', 'Delete']);
+    expect(screen.getByTestId('admin-appetizers-totals').textContent).toBe('3 cards · 2 complete · 1 verified · 0 approved · 0 rejected');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['No.', 'Handle', 'Wallet', 'Claimed', 'Followed', 'Liked', 'Post', 'Verified', 'Views', 'Review', 'Actions']);
     expect(within(rows[0]).getByText('✓ verified')).toBeTruthy();
     expect(within(rows[2]).getByText('unverified')).toBeTruthy();
     // a card from before the follow was asked: no date
@@ -97,7 +97,48 @@ describe('admin: the Appetizers drawer', () => {
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.getAllByTestId('admin-appetizer-row')).toHaveLength(1));
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/admin/appetizers/AAAAAAAAAA')).toBe(true);
-    expect(screen.getByTestId('admin-appetizers-totals').textContent).toBe('1 card · 0 complete · 0 verified');
+    expect(screen.getByTestId('admin-appetizers-totals').textContent).toBe('1 card · 0 complete · 0 verified · 0 approved · 0 rejected');
+  });
+
+  it('approves a card, rejects one only after a confirm, takes a decision back, and filters by it on the server', async () => {
+    const reviewed = (c: Call, code: string) => {
+      const review = (c.body as { review: AppetizerReview }).review;
+      return { entry: card({ code, review, reviewedAt: review === 'pending' ? null : 5 }), posted: 0, verified: 0, approved: review === 'approved' ? 1 : 0, rejected: review === 'rejected' ? 1 : 0 };
+    };
+    ({ calls, restore } = mockFetch({
+      'GET /api/admin/appetizers': (c: Call) => ({ items: c.path.includes('review=rejected') ? [] : [card({ code: 'BBBBBBBBBB', no: 2 }), card({})], total: 2, posted: 0, verified: 0, approved: 0, rejected: 0 }),
+      'PUT /api/admin/appetizers/AAAAAAAAAA/review': (c: Call) => reviewed(c, 'AAAAAAAAAA'),
+      'PUT /api/admin/appetizers/BBBBBBBBBB/review': (c: Call) => reviewed(c, 'BBBBBBBBBB'),
+    }));
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    ui(<AppetizersTab api={api} />);
+    let rows = await screen.findAllByTestId('admin-appetizer-row');
+    expect(within(rows[0]).getByTestId('admin-appetizer-review').textContent).toBe('Pending');
+    expect(within(rows[0]).queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(within(screen.getAllByTestId('admin-appetizer-row')[0]).getByTestId('admin-appetizer-review').textContent).toBe('✓ Approved'));
+    expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: '/api/admin/appetizers/BBBBBBBBBB/review', body: { review: 'approved' }, auth: 'Bearer admin-token' });
+    expect(screen.getByTestId('admin-appetizers-totals').textContent).toBe('2 cards · 0 complete · 0 verified · 1 approved · 0 rejected');
+    rows = screen.getAllByTestId('admin-appetizer-row');
+    expect(within(rows[0]).queryByRole('button', { name: 'Approve' })).toBeNull();
+
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Reject' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('No. 0001 (@Nibbler_01)'));
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+    confirm.mockReturnValue(true);
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(within(screen.getAllByTestId('admin-appetizer-row')[1]).getByTestId('admin-appetizer-review').textContent).toBe('✕ Rejected'));
+    expect(screen.getAllByTestId('admin-appetizer-row')[1].getAttribute('data-review')).toBe('rejected');
+
+    fireEvent.click(within(screen.getAllByTestId('admin-appetizer-row')[1]).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(within(screen.getAllByTestId('admin-appetizer-row')[1]).getByTestId('admin-appetizer-review').textContent).toBe('Pending'));
+    expect(calls.filter((c) => c.method === 'PUT').at(-1)).toMatchObject({ body: { review: 'pending' } });
+
+    fireEvent.change(screen.getByTestId('admin-appetizers-filter'), { target: { value: 'rejected' } });
+    await waitFor(() => expect(calls.some((c) => c.method === 'GET' && c.path.includes('review=rejected'))).toBe(true));
+    expect(calls.find((c) => c.path.includes('review=rejected'))!.path).not.toContain('complete=');
   });
 
   it('exports the CSV with the admin session', async () => {
