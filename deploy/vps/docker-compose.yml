@@ -73,9 +73,9 @@ services:
       # COINNIBAL_PUBLIC_URL in .env overrides it, a stale PUBLIC_URL there does not
       WEB_DIST: "${COINNIBAL_WEB_DIST:-${ELYMUM_WEB_DIST:-/app/web}}"
       PUBLIC_URL: "${COINNIBAL_PUBLIC_URL:-${ELYMUM_PUBLIC_URL:-https://${SITE_DOMAIN:-coinnibal.fun}}}"
-      # the admin wallets: those of .env (ADMIN_WALLETS) plus the team's second admin, given here so it needs no shell
+      # the admin wallets: those of .env (ADMIN_WALLETS) plus the team's other admins, given here so they need no shell
       # (duplicates and an empty .env entry are dropped by the server)
-      ADMIN_WALLETS: "${ADMIN_WALLETS:-},0xdaa357631250d237e46c2648c7cbf32ed470a55d"
+      ADMIN_WALLETS: "${ADMIN_WALLETS:-},0xdaa357631250d237e46c2648c7cbf32ed470a55d,0xf0432EbA8f7dfEAA61BfD919e941fc9a0b1277F3"
     volumes:
       - elymum-data:/data
     expose:
