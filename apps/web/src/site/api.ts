@@ -1,6 +1,7 @@
 import type {
   AppetizerEntry,
   AppetizerList,
+  AppetizerReview,
   ArenaPricingSettings,
   NftCollectionAdminView,
   NftProvenance,
@@ -272,6 +273,9 @@ export function saveBlob(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** The totals an Appetizer change answers with (`AppetizerList` without the page). */
+type AppetizerCounts = Pick<AppetizerList, 'posted' | 'verified' | 'approved' | 'rejected'>;
+
 const q = (params: Record<string, string | number | undefined | null>): string => {
   const s = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') s.set(k, String(v));
@@ -410,16 +414,18 @@ export function adminApi(token: string) {
     appetizers: {
       /**
        * `GET /api/admin/appetizers`: newest first (`q`: a handle or a wallet, any part; `complete`: with or without a post
-       * link), with the totals.
+       * link; `review`: that decision only), with the totals.
        */
-      list: (opts: { offset?: number; limit?: number; q?: string; complete?: boolean } = {}) =>
-        request<AppetizerList>(`/api/admin/appetizers${q({ offset: opts.offset, limit: opts.limit, q: opts.q, complete: opts.complete === undefined ? undefined : opts.complete ? 1 : 0 })}`, { token }),
-      /** `GET /api/admin/appetizers.csv`: every card (no., handle, wallet, claimed, followed, liked, post, post_verified, complete, views). */
+      list: (opts: { offset?: number; limit?: number; q?: string; complete?: boolean; review?: AppetizerReview } = {}) =>
+        request<AppetizerList>(`/api/admin/appetizers${q({ offset: opts.offset, limit: opts.limit, q: opts.q, complete: opts.complete === undefined ? undefined : opts.complete ? 1 : 0, review: opts.review })}`, { token }),
+      /** `GET /api/admin/appetizers.csv`: every card (no., handle, wallet, claimed, followed, liked, post, post_verified, complete, views, review, reviewed). */
       csv: () => downloadCsv('/api/admin/appetizers.csv', token, 'coinnibal-appetizers.csv'),
       /** `DELETE /api/admin/appetizers/<code>`: removes one card. */
-      remove: (code: string) => request<{ ok: true; total: number; posted: number; verified: number }>(`/api/admin/appetizers/${id(code)}`, { method: 'DELETE', token }),
+      remove: (code: string) => request<{ ok: true; total: number } & AppetizerCounts>(`/api/admin/appetizers/${id(code)}`, { method: 'DELETE', token }),
       /** `POST /api/admin/appetizers/<code>/refresh`: today's date on the card; the same number, link and post. */
       refresh: (code: string) => request<{ entry: AppetizerEntry }>(`/api/admin/appetizers/${id(code)}/refresh`, { method: 'POST', token }),
+      /** `PUT /api/admin/appetizers/<code>/review`: approve, reject, or back to pending; the card and the new totals. */
+      review: (code: string, review: AppetizerReview) => request<{ entry: AppetizerEntry } & AppetizerCounts>(`/api/admin/appetizers/${id(code)}/review`, { method: 'PUT', token, body: { review } }),
     },
     /** `GET /api/admin/arena-scaling`: the arena instance scaler's settings, every arena's instances and its decisions. */
     arenaScaling: () => request<ArenaScalingView>('/api/admin/arena-scaling', { token }),

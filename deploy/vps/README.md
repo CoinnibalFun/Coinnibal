@@ -74,7 +74,7 @@ key and `git -C /opt/elymum remote set-url origin git@github.com:CoinnibalFun/Co
 | `GAME_DOMAIN` | the game server's domain (section 2; the live server's is `game.elymum.io`) |
 | `SITE_DOMAIN` | optional: the site (default `coinnibal.fun`). The server's `PUBLIC_URL` (the site's origin: SIWE sign-ins are bound to it, the NFT metadata links start with it) is `https://<SITE_DOMAIN>`; `COINNIBAL_PUBLIC_URL` overrides it. `install.sh` still wants a non-empty `PUBLIC_URL` line in `.env`, whose value `docker-compose.yml` ignores |
 | `CORS_ORIGIN` | `https://coinnibal.fun` |
-| `ADMIN_WALLETS` | the owner's 0x address(es) |
+| `ADMIN_WALLETS` | the owner's 0x address(es); `docker-compose.yml` adds the team's second admin (`0xdaa3…a55d`) to them |
 | `AUTH_SECRET` | `openssl rand -hex 32` (at least 32 bytes; the mainnet refuses to start with less, also when `CHAIN_ID` is unset and the RPC serves the mainnet), or empty for the generated `DATA_DIR/auth-secret` |
 | `SERVER_PRIVATE_KEY` | `auto` (kept in the data volume and the backups) |
 | `COINNIBAL_CHAIN_ID` | optional: `46630` (testnet, the default when unset) or `4663` (mainnet) |

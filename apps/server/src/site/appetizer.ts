@@ -7,6 +7,7 @@ import {
   APPETIZER_CODE_RE,
   APPETIZER_IMAGE,
   APPETIZER_LIMITS,
+  APPETIZER_REVIEWS,
   BRAND_NAME,
   appetizerPath,
   normalizeXHandle,
@@ -18,6 +19,7 @@ import {
   type AppetizerOurPostResponse,
   type AppetizerPostResponse,
   type AppetizerResponse,
+  type AppetizerReview,
 } from '@coinnibal/shared';
 import type { XPost, XPostRead } from '../xlink';
 import { Limiter } from '../net/limiter';
@@ -128,7 +130,21 @@ function entryOf(v: unknown): AppetizerEntry | null {
     // cards from before the follow was asked have none
     followedAt: typeof e.followedAt === 'number' && Number.isFinite(e.followedAt) ? e.followedAt : null,
     views: typeof e.views === 'number' && Number.isFinite(e.views) && e.views > 0 ? Math.floor(e.views) : 0,
+    // cards from before the review existed are pending
+    ...reviewOf(e.review, e.reviewedAt),
   };
+}
+
+/** A stored decision, read back: `pending` (no date) unless it is a known one. */
+function reviewOf(review: unknown, at: unknown): { review: AppetizerReview; reviewedAt: number | null } {
+  if (review !== 'approved' && review !== 'rejected') return { review: 'pending', reviewedAt: null };
+  return { review, reviewedAt: typeof at === 'number' && Number.isFinite(at) ? at : null };
+}
+
+/** The decision of a review request; a 400 `bad_request` otherwise. */
+export function reviewValue(v: unknown): AppetizerReview {
+  if (typeof v !== 'string' || !(APPETIZER_REVIEWS as readonly string[]).includes(v)) throw new SiteFail(400, 'bad_request', 'review must be pending, approved or rejected', 'review');
+  return v as AppetizerReview;
 }
 
 const publicCard = (e: AppetizerEntry): AppetizerCard => ({ code: e.code, no: e.no, handle: e.handle, at: e.at });
@@ -306,7 +322,7 @@ export class AppetizerService {
     if (this.cards.length >= this.kept) throw new SiteFail(403, 'closed', 'Every card has been handed out.');
     const at = this.now();
     // the claim itself says the visitor follows (`claimFollowed`): its moment is the claim's
-    const e: AppetizerEntry = { code: this.newCode(), no: this.next++, handle, at, wallet, post: null, postedAt: null, postVerified: false, followedAt: at, likedAt: liked ? at : null, views: 0 };
+    const e: AppetizerEntry = { code: this.newCode(), no: this.next++, handle, at, wallet, post: null, postedAt: null, postVerified: false, followedAt: at, likedAt: liked ? at : null, views: 0, review: 'pending', reviewedAt: null };
     this.index(e);
     this.changed();
     return { card: publicCard(e), existing: false };
@@ -440,9 +456,9 @@ export class AppetizerService {
 
   /**
    * Newest first: at most `limit` (≤ `pageMax`) from `offset`; `q` keeps the cards whose handle or wallet contains it,
-   * `complete` those with (true) or without (false) a post link.
+   * `complete` those with (true) or without (false) a post link, `review` those with that decision.
    */
-  list(opts: { offset?: number; limit?: number; q?: string | null; complete?: boolean | null } = {}): AppetizerList {
+  list(opts: { offset?: number; limit?: number; q?: string | null; complete?: boolean | null; review?: AppetizerReview | null } = {}): AppetizerList {
     const limit = Math.min(APPETIZER_LIMITS.pageMax, Math.max(1, Math.floor(opts.limit ?? 100) || 100));
     const offset = Math.max(0, Math.floor(opts.offset ?? 0) || 0);
     const q = (opts.q ?? '').trim().replace(/^@/, '').toLowerCase();
@@ -452,22 +468,26 @@ export class AppetizerService {
       const e = this.cards[i];
       if (q && !e.handle.toLowerCase().includes(q) && !e.wallet.toLowerCase().includes(q)) continue;
       if (typeof opts.complete === 'boolean' && opts.complete !== !!e.post) continue;
+      if (opts.review && opts.review !== e.review) continue;
       if (skipped++ < offset) continue;
       items.push({ ...e });
     }
-    return { items, total: this.cards.length, posted: this.posted(), verified: this.verified() };
+    return { items, total: this.cards.length, ...this.counts() };
   }
 
-  posted(): number {
-    let n = 0;
-    for (const e of this.cards) if (e.post) n++;
-    return n;
-  }
-
-  verified(): number {
-    let n = 0;
-    for (const e of this.cards) if (e.post && e.postVerified) n++;
-    return n;
+  /** The totals the admin's list shows next to the card count. */
+  counts(): Pick<AppetizerList, 'posted' | 'verified' | 'approved' | 'rejected'> {
+    let posted = 0;
+    let verified = 0;
+    let approved = 0;
+    let rejected = 0;
+    for (const e of this.cards) {
+      if (e.post) posted++;
+      if (e.post && e.postVerified) verified++;
+      if (e.review === 'approved') approved++;
+      else if (e.review === 'rejected') rejected++;
+    }
+    return { posted, verified, approved, rejected };
   }
 
   get total(): number {
@@ -476,13 +496,14 @@ export class AppetizerService {
 
   /**
    * Every card, in claim order: no., handle, wallet, claimed, followed and liked (ISO, empty when not asked), post,
-   * post_verified (yes / no, empty without a post), complete (yes / no: a post link is in), views.
+   * post_verified (yes / no, empty without a post), complete (yes / no: a post link is in), views, review (pending /
+   * approved / rejected), reviewed (ISO, empty while pending).
    */
   csv(): string {
     const iso = (t: number | null) => (t === null ? '' : new Date(t).toISOString());
     return csv([
-      ['no', 'handle', 'wallet', 'claimed', 'followed', 'liked', 'post', 'post_verified', 'complete', 'views'],
-      ...this.cards.map((e) => [e.no, e.handle, e.wallet, iso(e.at), iso(e.followedAt), iso(e.likedAt), e.post ?? '', e.post ? (e.postVerified ? 'yes' : 'no') : '', e.post ? 'yes' : 'no', e.views]),
+      ['no', 'handle', 'wallet', 'claimed', 'followed', 'liked', 'post', 'post_verified', 'complete', 'views', 'review', 'reviewed'],
+      ...this.cards.map((e) => [e.no, e.handle, e.wallet, iso(e.at), iso(e.followedAt), iso(e.likedAt), e.post ?? '', e.post ? (e.postVerified ? 'yes' : 'no') : '', e.post ? 'yes' : 'no', e.views, e.review, iso(e.reviewedAt)]),
     ]);
   }
 
@@ -495,6 +516,17 @@ export class AppetizerService {
     this.byHandle.delete(e.handle.toLowerCase());
     this.png.delete(e.code);
     this.changed();
+    return { ...e };
+  }
+
+  /** Approves or rejects card `code` (`pending` takes the decision back). The card itself, its page and image stay. */
+  review(code: string, review: AppetizerReview): AppetizerEntry {
+    const e = this.find(code);
+    if (e.review !== review) {
+      e.review = review;
+      e.reviewedAt = review === 'pending' ? null : this.now();
+      this.changed();
+    }
     return { ...e };
   }
 

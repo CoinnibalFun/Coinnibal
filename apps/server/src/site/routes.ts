@@ -42,7 +42,7 @@ import { parseArtStyle } from './nft/render';
 import type { SiteStore } from './store';
 import { SiteFail, obj } from './validate';
 import { FeedbackStore, parseFeedback } from './feedback';
-import { AppetizerService } from './appetizer';
+import { AppetizerService, reviewValue } from './appetizer';
 
 /** A request's or a socket's `Origin` header (absent on a same-origin GET and on a server's own call). */
 type Origin = string | string[] | null | undefined;
@@ -1200,11 +1200,19 @@ export class SiteApi {
       }
       case 'appetizers': {
         // the Appetizer cards, newest first: GET the list (`?offset`, `?limit`, `?q` a handle or a wallet, `?complete=1|0`
-        // with or without a post link), DELETE `<code>`, POST `<code>/refresh` (today's date, same number)
+        // with or without a post link, `?review=pending|approved|rejected`), DELETE `<code>`, POST `<code>/refresh` (today's
+        // date, same number), PUT `<code>/review {review}` (approve, reject, or back to pending)
         if (seg.length === 1) {
           this.method(req, 'GET');
           const complete = q.get('complete');
-          return send(res, 200, this.appetizers.list({ limit: Number(q.get('limit') ?? 100), offset: Number(q.get('offset') ?? 0), q: q.get('q'), complete: complete === '1' ? true : complete === '0' ? false : null }));
+          const review = q.get('review');
+          return send(res, 200, this.appetizers.list({ limit: Number(q.get('limit') ?? 100), offset: Number(q.get('offset') ?? 0), q: q.get('q'), complete: complete === '1' ? true : complete === '0' ? false : null, review: review ? reviewValue(review) : null }));
+        }
+        if (seg.length === 3 && seg[2] === 'review') {
+          this.method(req, 'PUT');
+          const entry = this.appetizers.review(seg[1], reviewValue((await readJson(req)).review));
+          this.ext.log?.(`appetizer: ${wallet} marked card No. ${entry.no} ${entry.review}`);
+          return send(res, 200, { entry, ...this.appetizers.counts() });
         }
         if (seg.length === 3 && seg[2] === 'refresh') {
           this.method(req, 'POST');
@@ -1216,7 +1224,7 @@ export class SiteApi {
         this.method(req, 'DELETE');
         const gone = this.appetizers.remove(seg[1]);
         this.ext.log?.(`appetizer: ${wallet} deleted card No. ${gone.no}`);
-        return send(res, 200, { ok: true, total: this.appetizers.total, posted: this.appetizers.posted(), verified: this.appetizers.verified() });
+        return send(res, 200, { ok: true, total: this.appetizers.total, ...this.appetizers.counts() });
       }
       case 'leaderboards': {
         // the daily and all-time boards: what they hold, and a reset (profiles, XP and levels are not touched)
