@@ -61,7 +61,7 @@ async function harness(limits: Partial<SiteLimits> = {}): Promise<Harness> {
     chain: new ArenaChain([arena(1, 1000)]),
     log: () => {},
     persist: true,
-    siteLimits: { writeIp: roomy(), writeWallet: roomy(), login: roomy(), appetizerIp: roomy(), appetizerPostIp: roomy(), ...limits },
+    siteLimits: { writeIp: roomy(), writeWallet: roomy(), login: roomy(), appetizerIp: roomy(), appetizerPostIp: roomy(), appetizerStatusIp: roomy(), ...limits },
     apiLimiter: roomy(),
     xFetch,
   });
@@ -317,6 +317,30 @@ describe('the Appetizer: claims, post links, the share page and the admin list',
     expect(((await h.call('PUT', path, { wallet: h.admin, body: { review: 'approved' } })).body as typeof body)).toMatchObject({ entry: { review: 'approved' }, approved: 1, rejected: 0 });
     const back = (await h.call('PUT', path, { wallet: h.admin, body: { review: 'pending' } })).body as typeof body;
     expect(back).toMatchObject({ entry: { review: 'pending', reviewedAt: null }, approved: 0, rejected: 0 });
+  });
+
+  it('a visitor checks their own card: wallet and handle both, the review with it, also after the Appetizer ended', async () => {
+    const code = first.card.code;
+    const check = (wallet: unknown, handle: unknown) => h.call('POST', '/api/appetizer/status', { body: { wallet, handle } });
+    expect((await check(alice, '@nibbler_01')).body).toEqual({ card: first.card, review: 'pending' });
+    await h.call('PUT', `/api/admin/appetizers/${code}/review`, { wallet: h.admin, body: { review: 'approved' } });
+    expect((await check(alice.toLowerCase(), 'Nibbler_01')).body).toMatchObject({ card: { code }, review: 'approved' });
+    await h.call('PUT', `/api/admin/appetizers/${code}/review`, { wallet: h.admin, body: { review: 'rejected' } });
+    expect((await check(alice, 'Nibbler_01')).body).toMatchObject({ review: 'rejected' });
+    // the wrong handle and an unknown wallet answer alike: a wallet never reveals its handle
+    const wrong = await check(alice, 'CoinFan');
+    const unknown = await check(testSigner().address, 'Nibbler_01');
+    expect(wrong.status).toBe(404);
+    expect(unknown.status).toBe(404);
+    expect(wrong.body).toEqual(unknown.body);
+    expect((await check('0x12', 'Nibbler_01')).status).toBe(400);
+    expect((await check(alice, 'not a handle!')).status).toBe(400);
+    expect((await h.call('GET', '/api/appetizer/status')).status).toBe(405);
+    // closed for new cards, open for checks
+    await h.app.site.store.updateSettings({ appetizerOpen: false });
+    expect((await check(alice, 'Nibbler_01')).status).toBe(200);
+    await h.app.site.store.updateSettings({ appetizerOpen: true });
+    await h.call('PUT', `/api/admin/appetizers/${code}/review`, { wallet: h.admin, body: { review: 'pending' } });
   });
 
   it('redates a card: today on the card and its image URL, the same number, link and post', async () => {

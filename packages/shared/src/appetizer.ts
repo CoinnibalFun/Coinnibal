@@ -18,6 +18,9 @@
  *   reached, or only answers without expanded links, the link is kept anyway with `verified: false` (the visitor is
  *   not blocked; the admin checks those by hand), except over a card's verified post: that one is never replaced by a
  *   link X cannot check (503 `x_unreachable`, the verified post kept).
+ * - `POST /api/appetizer/status` (`AppetizerStatusRequest`) → `AppetizerStatusResponse`: the card of that wallet and
+ *   that handle, with the admin's decision (open also after the Appetizer ended). 404 `not_found` unless both match
+ *   one card (a wallet alone never reveals its handle, nor a handle its wallet); 400 `bad_wallet` / `bad_handle`; 429.
  * - `GET /api/appetizer/post` → `AppetizerOurPostResponse`: our X post (`SiteSettings.appetizerPostUrl`, never any
  *   other) as X's public embed endpoint shows it, for the sheet's post box; `post: null` while no post is set or X
  *   cannot show it (the box then links to X only). Read from X at most every few minutes (cached).
@@ -122,6 +125,17 @@ export const APPETIZER_REVIEWS: readonly AppetizerReview[] = ['pending', 'approv
 
 /** `PUT /api/admin/appetizers/<code>/review`. */
 export interface AppetizerReviewRequest {
+  review: AppetizerReview;
+}
+
+/** `POST /api/appetizer/status`. */
+export interface AppetizerStatusRequest {
+  wallet: string;
+  handle: string;
+}
+
+export interface AppetizerStatusResponse {
+  card: AppetizerCard;
   review: AppetizerReview;
 }
 

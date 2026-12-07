@@ -572,3 +572,33 @@
     transform: none;
   }
 }
+
+/* "Check my card": the card with the team's decision stamped over its plate */
+.ap-status {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+}
+.ap-status__card {
+  position: relative;
+  width: 100%;
+}
+.ap-status__stamp {
+  position: absolute !important;
+  right: 2%;
+  top: 8%;
+  scale: 1.05;
+  pointer-events: none;
+}
+.ap-status-form {
+  display: grid;
+  gap: 16px;
+}
+@media (max-width: 520px) {
+  .ap-status__stamp {
+    scale: 0.7;
+    right: -4%;
+    top: 0;
+  }
+}
