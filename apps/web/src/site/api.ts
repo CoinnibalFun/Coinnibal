@@ -58,7 +58,7 @@ import type {
 import { SERVER } from '../config';
 import { X_HANDLE_BUILD, getLocale, t, type TKey } from '../i18n';
 // the visitor's Appetizer routes (`site.appetizer`)
-import type { AppetizerOurPostResponse, AppetizerPostRequest, AppetizerPostResponse, AppetizerRequest, AppetizerResponse } from '@coinnibal/shared';
+import type { AppetizerOurPostResponse, AppetizerPostRequest, AppetizerPostResponse, AppetizerRequest, AppetizerResponse, AppetizerStatusRequest, AppetizerStatusResponse } from '@coinnibal/shared';
 
 /**
  * The site API (`/api/site/*`, `/api/admin/*`, `/api/auth/*`). Every error is a
@@ -343,6 +343,8 @@ export const site = {
       request<AppetizerPostResponse>(`/api/appetizer/${encodeURIComponent(code)}/post`, { method: 'POST', body: { url } satisfies AppetizerPostRequest }),
     /** `GET /api/appetizer/post`: our X post (`appetizerPostUrl`) for the sheet's box; `post: null` when X cannot show it. */
     ourPost: () => request<AppetizerOurPostResponse>('/api/appetizer/post'),
+    /** `POST /api/appetizer/status`: the card of this wallet and handle with the team's decision (404 `not_found` otherwise). */
+    status: (body: AppetizerStatusRequest) => request<AppetizerStatusResponse>('/api/appetizer/status', { method: 'POST', body }),
   },
 };
 

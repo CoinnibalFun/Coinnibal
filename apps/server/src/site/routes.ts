@@ -101,6 +101,8 @@ export interface SiteLimits {
   appetizerIp?: Limiter;
   /** `POST /api/appetizer/<code>/post` per client (default 30 an hour). */
   appetizerPostIp?: Limiter;
+  /** `POST /api/appetizer/status` per client (default 30 an hour). */
+  appetizerStatusIp?: Limiter;
 }
 
 export const defaultSiteLimits = (): SiteLimits => ({
@@ -236,6 +238,7 @@ export class SiteApi {
       baseUrl: (req) => this.baseUrl(req),
       claimIp: limits.appetizerIp ?? new Limiter(APPETIZER_LIMITS.perIpHour, 60 * 60_000),
       postIp: limits.appetizerPostIp,
+      statusIp: limits.appetizerStatusIp,
       log: ext.log,
     });
     this.proofs = new SecretProofs((w, m, sig) => this.auth.signedBy(w, m, sig));
@@ -788,7 +791,8 @@ export class SiteApi {
   /**
    * The Appetizer, open to every visitor (no session): `POST /api/appetizer {wallet, handle, followed, liked?}` claims a card (while
    * `appetizerOpen` is on), `POST /api/appetizer/<code>/post {url}` records the X post that shared it, `GET
-   * /api/appetizer/post` shows our X post (`appetizerPostUrl`) for the sheet's box. Refusals answer
+   * /api/appetizer/post` shows our X post (`appetizerPostUrl`) for the sheet's box, `POST /api/appetizer/status {wallet,
+   * handle}` the visitor's card and its review. Refusals answer
    * `{ error: AppetizerError, message, field? }`.
    */
   private async appetizerRoutes(req: IncomingMessage, res: ServerResponse, path: string, ip: string): Promise<void> {
@@ -796,6 +800,11 @@ export class SiteApi {
     if (path === '/api/appetizer') {
       this.method(req, 'POST');
       return this.appetizers.claimRoute(req, res, ip, this.store.settings.appetizerOpen, read, send);
+    }
+    if (path === '/api/appetizer/status') {
+      // a visitor's own card and the admin's decision on it (wallet and handle both): open after the Appetizer ended too
+      this.method(req, 'POST');
+      return this.appetizers.statusRoute(req, res, ip, read, send);
     }
     if (path === '/api/appetizer/post') {
       // our post (the one setting, never a link the visitor names) for the sheet's box

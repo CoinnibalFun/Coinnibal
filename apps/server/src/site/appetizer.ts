@@ -20,6 +20,7 @@ import {
   type AppetizerPostResponse,
   type AppetizerResponse,
   type AppetizerReview,
+  type AppetizerStatusResponse,
 } from '@coinnibal/shared';
 import type { XPost, XPostRead } from '../xlink';
 import { Limiter } from '../net/limiter';
@@ -158,6 +159,8 @@ export interface AppetizerDeps {
   claimIp?: Limiter;
   /** Post links one IP may send (default 30 an hour). */
   postIp?: Limiter;
+  /** Status checks one IP may make (default 30 an hour). */
+  statusIp?: Limiter;
   kept?: number;
   /** Reads a post from X (`XLinkService.readPost`); without it every post link is kept unchecked. */
   readPost?: ((id: string) => Promise<XPostRead>) | null;
@@ -191,6 +194,7 @@ export class AppetizerService {
   private renderBroken: string | null = null;
   private readonly claimIp: Limiter;
   private readonly postIp: Limiter;
+  private readonly statusIp: Limiter;
   private readonly kept: number;
   private readPost: ((id: string) => Promise<XPostRead>) | null;
   /** Our post as last read from X (`ourPost`), and the read under way. */
@@ -202,6 +206,7 @@ export class AppetizerService {
   constructor(private readonly d: AppetizerDeps) {
     this.claimIp = d.claimIp ?? new Limiter(APPETIZER_LIMITS.perIpHour, 60 * 60_000);
     this.postIp = d.postIp ?? new Limiter(30, 60 * 60_000);
+    this.statusIp = d.statusIp ?? new Limiter(30, 60 * 60_000);
     this.kept = d.kept ?? APPETIZER_LIMITS.kept;
     this.readPost = d.readPost ?? null;
     this.renderer = d.renderer ?? inlineCardRenderer;
@@ -431,6 +436,16 @@ export class AppetizerService {
     return e ? publicCard(e) : null;
   }
 
+  /**
+   * The card held by `wallet` under `handle` (any case), with the admin's decision; a 404 unless both match one card,
+   * the same answer whichever of the two is wrong.
+   */
+  status(wallet: string, handle: string): AppetizerStatusResponse {
+    const e = this.byWallet.get(wallet.toLowerCase());
+    if (!e || e.handle.toLowerCase() !== handle.toLowerCase()) throw new SiteFail(404, 'not_found', 'No early card for that wallet and handle.');
+    return { card: publicCard(e), review: e.review };
+  }
+
   // ---------- the routes ----------
 
   /** `POST /api/appetizer {wallet, handle, followed: true}`; `open`: `SiteSettings.appetizerOpen`. */
@@ -442,6 +457,13 @@ export class AppetizerService {
     const r = this.claim(claimWallet(body.wallet), claimHandle(body.handle), body.liked === true);
     if (!r.existing) this.log(`appetizer: card No. ${appetizerNo(r.card.no)} claimed`);
     send(res, r.existing ? 200 : 201, r);
+  }
+
+  /** `POST /api/appetizer/status {wallet, handle}`: open whether or not cards are handed out. */
+  async statusRoute(req: IncomingMessage, res: ServerResponse, ip: string, read: (req: IncomingMessage, limit: number) => Promise<unknown>, send: (res: ServerResponse, status: number, body: unknown) => void): Promise<void> {
+    if (!this.statusIp.allow(ip)) throw new SiteFail(429, 'rate_limited', 'Too many checks from here in the last hour. Try again later.');
+    const body = obj(await read(req, APPETIZER_LIMITS.bodyBytes));
+    send(res, 200, this.status(claimWallet(body.wallet), claimHandle(body.handle)));
   }
 
   /** `POST /api/appetizer/<code>/post {url}`. */

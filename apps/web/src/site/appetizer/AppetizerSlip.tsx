@@ -25,7 +25,8 @@ const HASH = '#appetizer';
  * number once they hold one (with the step left while its post link is not in). A big chit with a slow wiggle and a
  * shine every few seconds (CSS, transform only, off with reduced motion). It opens the sheet; `/#appetizer` (where a
  * shared card's page sends people) scrolls to it and opens it once the settings are in. With `appetizerOpen` off
- * (`ended`) the slip stays where it is with an "Ended" tag over it, and nothing opens.
+ * (`ended`) the slip stays where it is with an "Ended" tag over it, and its "Check my card" button opens the sheet's
+ * status view: the visitor's card with the team's decision stamped on it (approved, rejected, in review).
  */
 export function AppetizerSlip({ ended, ready, xHandle, postUrl }: { ended: boolean; ready: boolean; xHandle: string; postUrl: string | null }) {
   const t = useT();
@@ -64,9 +65,18 @@ export function AppetizerSlip({ ended, ready, xHandle, postUrl }: { ended: boole
           <span className="ld-ap__text">
             <span className="ld-ap__kicker mono">{t('ld.ap.slipEndedKicker')}</span>
             <span className="ld-ap__title">{t('ld.ap.slipEndedTitle')}</span>
+            <button type="button" className="ld-ap__check" aria-haspopup="dialog" onClick={show} onPointerEnter={warm} onFocus={warm} onTouchStart={warm} data-testid="ld-appetizer-check">
+              <span>{t('ld.ap.slipCheck')}</span>
+              <Icon name="arrow" size={18} />
+            </button>
           </span>
           <span className="ld-ap__ended">{t('ld.ap.slipEnded')}</span>
         </div>
+        {mounted && (
+          <Suspense fallback={null}>
+            <AppetizerSheet open={open} onClose={close} xHandle={xHandle} postUrl={postUrl} mode="status" />
+          </Suspense>
+        )}
       </div>
     );
   }

@@ -1,7 +1,7 @@
 import { drawAppetizerCard, type AppetizerCardArt, type AppetizerFonts } from '@coinnibal/art';
-import { APPETIZER_IMAGE, appetizerPath, isEvmAddress, isXStatusUrl, normalizeXHandle, type AppetizerCard } from '@coinnibal/shared';
+import { APPETIZER_IMAGE, appetizerPath, isEvmAddress, isXStatusUrl, normalizeXHandle, type AppetizerCard, type AppetizerStatusResponse } from '@coinnibal/shared';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Button, Field, Icon, Sheet, useReducedMotion } from '../../design';
+import { Button, Field, Icon, Sheet, Stamp, useReducedMotion } from '../../design';
 import { loadLatinFaces } from '../../design/fonts/faces';
 import { useT } from '../../i18n';
 import { SiteApiError, saveBlob, site } from '../api';
@@ -138,7 +138,128 @@ export const followIntent = (xHandle: string): string => `https://x.com/intent/f
  * step 2 on narrower ones. The follow and the like are on trust (no X API): their buttons must have been clicked, which this browser
  * remembers.
  */
-export default function AppetizerSheet({ open, onClose, xHandle, postUrl }: { open: boolean; onClose: () => void; xHandle: string; postUrl: string | null }) {
+export default function AppetizerSheet({ open, onClose, xHandle, postUrl, mode = 'order' }: { open: boolean; onClose: () => void; xHandle: string; postUrl: string | null; mode?: 'order' | 'status' }) {
+  const t = useT();
+  if (mode === 'status') {
+    return (
+      <Sheet open={open} onClose={onClose} className="ap-sheet ap-sheet--status" kicker={t('ld.ap.st.kicker')} title={t('ld.ap.st.title')} closeLabel={t('ld.ap.close')}>
+        <Status />
+      </Sheet>
+    );
+  }
+  return <OrderSheet open={open} onClose={onClose} xHandle={xHandle} postUrl={postUrl} />;
+}
+
+/** The stamp the team's decision puts on the card: green APPROVED, red REJECTED, or IN REVIEW while pending. */
+const STAMP = { approved: { tone: 'up', key: 'ld.ap.st.approved' }, rejected: { tone: 'down', key: 'ld.ap.st.rejected' }, pending: { tone: 'sun', key: 'ld.ap.st.pending' } } as const;
+const TEXT = { approved: 'ld.ap.st.approvedText', rejected: 'ld.ap.st.rejectedText', pending: 'ld.ap.st.pendingText' } as const;
+
+/**
+ * "Check my card" (the ended slip): the visitor's wallet and X handle (the handle prefilled from the card this browser
+ * keeps), then their card with the team's decision stamped on it. Both must match one card: the server answers the
+ * same 404 whichever is wrong.
+ */
+function Status() {
+  const t = useT();
+  const kept = useStoredAppetizer();
+  const [wallet, setWallet] = useState('');
+  const [handle, setHandle] = useState(kept?.handle ?? '');
+  const [errors, setErrors] = useState<Errors>({});
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<AppetizerStatusResponse | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const typed = typedHandle(handle);
+    const bad: Errors = {
+      wallet: !wallet.trim() ? t('ld.ap.err.walletEmpty') : isEvmAddress(wallet.trim()) ? undefined : t('ld.ap.err.wallet'),
+      handle: !handle.trim() ? t('ld.ap.err.handleEmpty') : typed ? undefined : t('ld.ap.err.handle'),
+    };
+    if (bad.wallet || bad.handle) {
+      setErrors(bad);
+      return;
+    }
+    setBusy(true);
+    setErrors({});
+    try {
+      setFound(await site.appetizer.status({ wallet: wallet.trim(), handle: typed! }));
+    } catch (err) {
+      const code = err instanceof SiteApiError ? String(err.code) : 'network';
+      setErrors({
+        form: code === 'not_found' ? t('ld.ap.st.none') : code === 'rate_limited' ? t('ld.ap.err.rate') : code === 'network' ? t('ld.ap.err.network') : t('ld.ap.err.other'),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (found) {
+    const st = STAMP[found.review];
+    return (
+      <div className="ap-status" data-testid="ap-status" data-review={found.review}>
+        <div className="ap-status__card">
+          <CardCanvas card={art(found.card)} label={t('ld.ap.cardAria', { no: String(found.card.no).padStart(4, '0'), handle: `@${found.card.handle}` })} />
+          <Stamp key={found.review} className="ap-status__stamp" text={t(st.key)} sub={t('ld.ap.st.stampSub')} tone={st.tone} size="lg" rotate={-12} animateIn data-testid="ap-status-stamp" />
+        </div>
+        <p className="ap-lede" data-testid="ap-status-text">
+          {t(TEXT[found.review])}
+        </p>
+        <Button variant="secondary" size="sm" onClick={() => setFound(null)}>
+          {t('ld.ap.st.again')}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form className="ap-order ap-status-form" onSubmit={(e) => void submit(e)} noValidate data-testid="ap-status-form">
+      <p className="ap-lede">{t('ld.ap.st.lede')}</p>
+      <div className="ap-fields">
+        <Field
+          label={t('ld.ap.wallet')}
+          error={errors.wallet}
+          value={wallet}
+          placeholder="0x…"
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={60}
+          className="ap-field ap-field--wallet"
+          onChange={(e) => {
+            setWallet(e.target.value);
+            setErrors((x) => ({ ...x, wallet: undefined, form: undefined }));
+          }}
+        />
+        <Field
+          label={t('ld.ap.handle')}
+          error={errors.handle}
+          value={handle}
+          prefix="@"
+          placeholder="yourhandle"
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={100}
+          className="ap-field"
+          onChange={(e) => {
+            setHandle(e.target.value.replace(/^\s*@/, ''));
+            setErrors((x) => ({ ...x, handle: undefined, form: undefined }));
+          }}
+        />
+      </div>
+      {errors.form && (
+        <p className="ap-alert" role="alert">
+          <Icon name="info" size={16} />
+          <span>{errors.form}</span>
+        </p>
+      )}
+      <Button type="submit" variant="primary" size="lg" icon="arrow" block loading={busy} data-testid="ap-status-check">
+        {t('ld.ap.st.check')}
+      </Button>
+    </form>
+  );
+}
+
+function OrderSheet({ open, onClose, xHandle, postUrl }: { open: boolean; onClose: () => void; xHandle: string; postUrl: string | null }) {
   const t = useT();
   const kept = useStoredAppetizer();
   // the card of this visit (kept even where the browser cannot store it), else the one this browser keeps

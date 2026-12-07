@@ -406,8 +406,41 @@
   transform: none;
   box-shadow: var(--sh-5);
 }
-.ld-ap__slip.is-ended > :not(.ld-ap__ended, .ld-ap__tape) {
+.ld-ap__slip.is-ended > :not(.ld-ap__ended, .ld-ap__tape, .ld-ap__text),
+.ld-ap__slip.is-ended .ld-ap__text > :not(.ld-ap__check) {
   opacity: 0.55;
+}
+/* "Check my card": the one live thing on the ended slip (the visitor's card with the team's decision) */
+.ld-ap__check {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin-top: clamp(4px, 1.6cqi, 8px);
+  padding: clamp(5px, 1.8cqi, 8px) clamp(10px, 4cqi, 16px);
+  border: var(--stroke-sm) solid var(--outline);
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  box-shadow: var(--sh-2);
+  font: inherit;
+  font-size: clamp(13px, 4.4cqi, 17px);
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: #04181c;
+  cursor: pointer;
+  transition: transform var(--dur-1, 120ms) var(--ease-out), box-shadow var(--dur-1, 120ms) var(--ease-out);
+}
+.ld-ap__check:hover {
+  transform: translate(-1px, -2px);
+}
+.ld-ap__check:active {
+  transform: translate(2px, 2px);
+  box-shadow: var(--sh-press);
+}
+.ld-ap__check:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
 }
 .ld-ap__ended {
   position: absolute;

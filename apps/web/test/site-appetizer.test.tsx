@@ -68,7 +68,7 @@ async function ordered(dialog: HTMLElement, handle = 'Satoshi_Nibbles') {
 }
 
 describe('the Appetizer on the landing', { timeout: 30_000 }, () => {
-  it('shows the slip in the hero while it is open; closed, the same slip reads "Ended" and opens nothing', async () => {
+  it('shows the slip in the hero while it is open; closed, the same slip reads "Ended" and only checks a card', async () => {
     serve(false);
     const { unmount } = render(<Landing />);
     const ended = await screen.findByTestId('ld-appetizer-ended');
@@ -77,9 +77,9 @@ describe('the Appetizer on the landing', { timeout: 30_000 }, () => {
     expect(ended.textContent).toContain('Ended');
     expect(ended.textContent).not.toContain('Claim yours');
     expect(ended.closest('.ld-hero')).toBeTruthy();
-    // not a button, nothing to open
+    // the slip is not a button: its one button checks a card
     expect(ended.tagName).toBe('DIV');
-    expect(document.querySelector('#appetizer button')).toBeNull();
+    expect([...document.querySelectorAll('#appetizer button')].map((b) => b.textContent)).toEqual(['Check my card']);
     fireEvent.click(ended);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByTestId('ld-appetizer')).toBeNull();
@@ -93,6 +93,47 @@ describe('the Appetizer on the landing', { timeout: 30_000 }, () => {
     expect(slip.textContent).toContain('Claim yours');
     expect(slip.closest('#appetizer')).toBeTruthy();
     expect(slip.closest('.ld-hero')).toBeTruthy();
+  });
+
+  it('ended: "Check my card" shows the card with the team\'s stamp, and the same answer for a wrong wallet or handle', async () => {
+    saveAppetizer(CARD);
+    let review = 'approved';
+    const { calls } = serve(false, undefined, {
+      'POST /api/appetizer/status': (c: Call) =>
+        (c.body as { handle: string }).handle === 'Satoshi_Nibbles' ? { card: CARD, review } : json(404, { error: 'not_found', message: 'No early card for that wallet and handle.' }),
+    });
+    render(<Landing />);
+    fireEvent.click(await screen.findByTestId('ld-appetizer-check'));
+    const dialog = await screen.findByRole('dialog', undefined, { timeout: 5000 });
+    expect(within(dialog).getByText('Check your early card')).toBeTruthy();
+    // the handle this browser keeps is filled in; the wallet is never kept
+    expect((within(dialog).getByLabelText('X handle') as HTMLInputElement).value).toBe('Satoshi_Nibbles');
+    fireEvent.click(within(dialog).getByTestId('ap-status-check'));
+    expect(await within(dialog).findByText('Enter your wallet address.')).toBeTruthy();
+    expect(calls.some((c) => c.path === '/api/appetizer/status')).toBe(false);
+
+    fireEvent.change(within(dialog).getByLabelText('Wallet address'), { target: { value: WALLET } });
+    fireEvent.change(within(dialog).getByLabelText('X handle'), { target: { value: '@someone_else' } });
+    fireEvent.click(within(dialog).getByTestId('ap-status-check'));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('No early card for that wallet and handle');
+
+    fireEvent.change(within(dialog).getByLabelText('X handle'), { target: { value: 'Satoshi_Nibbles' } });
+    fireEvent.click(within(dialog).getByTestId('ap-status-check'));
+    const status = await within(dialog).findByTestId('ap-status');
+    expect(calls.filter((c) => c.path === '/api/appetizer/status').at(-1)?.body).toEqual({ wallet: WALLET, handle: 'Satoshi_Nibbles' });
+    expect(status.getAttribute('data-review')).toBe('approved');
+    const stamp = within(status).getByTestId('ap-status-stamp');
+    expect(stamp.textContent).toContain('APPROVED');
+    expect(stamp.className).toContain('kb-tone-up');
+    expect(within(status).getByTestId('ap-status-text').textContent).toContain('approved');
+
+    review = 'rejected';
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check another card' }));
+    fireEvent.change(within(dialog).getByLabelText('Wallet address'), { target: { value: WALLET } });
+    fireEvent.click(within(dialog).getByTestId('ap-status-check'));
+    const red = await within(dialog).findByTestId('ap-status-stamp');
+    expect(red.textContent).toContain('REJECTED');
+    expect(red.className).toContain('kb-tone-down');
   });
 
   it('says plainly it is an early card and not a WL spot', async () => {
