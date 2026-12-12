@@ -8,7 +8,7 @@ import { renderAppetizerCard, renderShareCard, renderStandingsCard, shareCardSel
 export type CardJob =
   | { kind: 'share'; card: ShareCard; site: string }
   | { kind: 'standings'; card: ShareCard; site: string }
-  | { kind: 'appetizer'; card: Pick<AppetizerCard, 'no' | 'handle' | 'at'>; site: string }
+  | { kind: 'appetizer'; card: Pick<AppetizerCard, 'no' | 'handle' | 'at'>; site: string; approved?: boolean }
   | { kind: 'selfcheck' };
 
 /** What a job gives back: the PNG bytes, or the self-check's verdict. */
@@ -22,7 +22,7 @@ export function runCardJob(job: CardJob): CardJobResult {
     case 'standings':
       return { png: renderStandingsCard(job.card, job.site) };
     case 'appetizer':
-      return { png: renderAppetizerCard(job.card, job.site) };
+      return { png: renderAppetizerCard(job.card, job.site, job.approved === true) };
     case 'selfcheck':
       return { check: shareCardSelfCheck() };
   }

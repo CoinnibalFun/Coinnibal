@@ -1,7 +1,7 @@
 import { drawAppetizerCard, type AppetizerCardArt, type AppetizerFonts } from '@coinnibal/art';
-import { APPETIZER_IMAGE, appetizerPath, isEvmAddress, isXStatusUrl, normalizeXHandle, type AppetizerCard, type AppetizerStatusResponse } from '@coinnibal/shared';
+import { APPETIZER_IMAGE, appetizerPath, isEvmAddress, isXStatusUrl, normalizeXHandle, type AppetizerCard, type AppetizerReview, type AppetizerStatusResponse } from '@coinnibal/shared';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Button, Field, Icon, Sheet, Stamp, useReducedMotion } from '../../design';
+import { Button, Field, Icon, Sheet, useReducedMotion } from '../../design';
 import { loadLatinFaces } from '../../design/fonts/faces';
 import { useT } from '../../i18n';
 import { SiteApiError, saveBlob, site } from '../api';
@@ -42,24 +42,36 @@ export const shareLink = (code: string): string => `https://${siteHost()}${appet
 
 const art = (card: Pick<AppetizerCard, 'no' | 'handle' | 'at'>): AppetizerCardArt => ({ no: card.no, handle: card.handle, at: card.at, host: siteHost() });
 
-function draw(canvas: HTMLCanvasElement, card: AppetizerCardArt, stamp?: number): void {
+function draw(canvas: HTMLCanvasElement, card: AppetizerCardArt, stamp?: number, review?: AppetizerReview): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   if (canvas.width !== APPETIZER_IMAGE.width) canvas.width = APPETIZER_IMAGE.width;
   if (canvas.height !== APPETIZER_IMAGE.height) canvas.height = APPETIZER_IMAGE.height;
-  drawAppetizerCard(ctx, card, FONTS, stamp === undefined ? {} : { stamp });
+  drawAppetizerCard(ctx, card, FONTS, { ...(stamp === undefined ? {} : { stamp }), ...(review ? { review } : {}) });
+}
+
+/** The card as a PNG download (`review`: the decision's stamp on it). */
+function downloadCard(card: AppetizerCardArt, review?: AppetizerReview): void {
+  const c = document.createElement('canvas');
+  draw(c, card, undefined, review);
+  try {
+    c.toBlob((b) => b && saveBlob(b, `coinnibal-early-card-${String(card.no).padStart(4, '0')}.png`), 'image/png');
+  } catch {
+    /* a tainted or unsupported canvas: nothing to save */
+  }
 }
 
 /**
  * The card on a canvas, redrawn when it changes and again once the fonts are in. `serve`: the reveal plays (the cloche
  * lifts off the plate, then the SERVED stamp comes down and thumps); reduced motion draws the finished card at once.
+ * `review`: the team's decision stamped in place of SERVED, pressed down as the card shows (no cloche).
  */
-function CardCanvas({ card, label, serve = false }: { card: AppetizerCardArt; label: string; serve?: boolean }) {
+function CardCanvas({ card, label, serve = false, review }: { card: AppetizerCardArt; label: string; serve?: boolean; review?: AppetizerReview }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   const [fonts, setFonts] = useState(0);
-  const [phase, setPhase] = useState<'still' | 'lift' | 'done'>(serve && !reduced ? 'lift' : 'still');
-  const playing = phase === 'lift';
+  const [phase, setPhase] = useState<'still' | 'lift' | 'press' | 'done'>(reduced ? 'still' : serve ? 'lift' : review ? 'press' : 'still');
+  const playing = phase === 'lift' || phase === 'press';
   useEffect(() => {
     let live = true;
     void cardFonts().then(() => live && setFonts((n) => n + 1));
@@ -71,22 +83,23 @@ function CardCanvas({ card, label, serve = false }: { card: AppetizerCardArt; la
     const c = ref.current;
     if (!c) return;
     if (!playing) {
-      draw(c, card);
+      draw(c, card, undefined, review);
       return;
     }
-    // the stamp waits under the cloche, then falls from 1.9x and lands at 780 ms
+    // the stamp waits (under the cloche for SERVED), then falls from 1.9x and lands 220 ms later
+    const wait = phase === 'lift' ? 560 : 260;
     const t0 = performance.now();
     let raf = 0;
     const frame = (now: number) => {
       const t = now - t0;
-      const k = Math.min(1, Math.max(0, (t - 560) / 220));
-      draw(c, card, t < 560 ? 0 : 1.9 - 0.9 * k * k);
-      if (t < 780) raf = requestAnimationFrame(frame);
+      const k = Math.min(1, Math.max(0, (t - wait) / 220));
+      draw(c, card, t < wait ? 0 : 1.9 - 0.9 * k * k, review);
+      if (t < wait + 220) raf = requestAnimationFrame(frame);
       else setPhase('done');
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [card.no, card.handle, card.at, card.host, fonts, playing]);
+  }, [card.no, card.handle, card.at, card.host, fonts, playing, review]);
   return (
     <div className={`ap-card${phase === 'lift' ? ' is-serving' : ''}${phase === 'done' ? ' is-served' : ''}`}>
       <canvas ref={ref} className="ap-card__canvas" width={APPETIZER_IMAGE.width} height={APPETIZER_IMAGE.height} role="img" aria-label={label} />
@@ -143,22 +156,24 @@ export default function AppetizerSheet({ open, onClose, xHandle, postUrl, mode =
   if (mode === 'status') {
     return (
       <Sheet open={open} onClose={onClose} className="ap-sheet ap-sheet--status" kicker={t('ld.ap.st.kicker')} title={t('ld.ap.st.title')} closeLabel={t('ld.ap.close')}>
-        <Status />
+        <Status xHandle={xHandle} />
       </Sheet>
     );
   }
   return <OrderSheet open={open} onClose={onClose} xHandle={xHandle} postUrl={postUrl} />;
 }
 
-/** The stamp the team's decision puts on the card: green APPROVED, red REJECTED, or IN REVIEW while pending. */
-const STAMP = { approved: { tone: 'up', key: 'ld.ap.st.approved' }, rejected: { tone: 'down', key: 'ld.ap.st.rejected' }, pending: { tone: 'sun', key: 'ld.ap.st.pending' } } as const;
 const TEXT = { approved: 'ld.ap.st.approvedText', rejected: 'ld.ap.st.rejectedText', pending: 'ld.ap.st.pendingText' } as const;
+/** The decision in a word, for the card's screen-reader label. */
+const REVIEW_WORD = { approved: 'ld.ap.st.approved', rejected: 'ld.ap.st.rejected', pending: 'ld.ap.st.pending' } as const;
 
 /**
  * "Check my card" (the ended slip): the visitor's X handle (prefilled from the card this browser keeps), then that
- * card with the team's decision stamped on it. The answer never carries the wallet.
+ * card with the team's decision stamped on it (drawn on the card itself: green APPROVED, red REJECTED, amber IN
+ * REVIEW). An approved card can be posted on X (its share page shows the approved picture) and downloaded. The answer
+ * never carries the wallet.
  */
-function Status() {
+function Status({ xHandle }: { xHandle: string }) {
   const t = useT();
   const kept = useStoredAppetizer();
   const [handle, setHandle] = useState(kept?.handle ?? '');
@@ -187,16 +202,31 @@ function Status() {
     }
   };
   if (found) {
-    const st = STAMP[found.review];
+    const no = String(found.card.no).padStart(4, '0');
+    const card = art(found.card);
+    const approved = found.review === 'approved';
+    // `?ok`: a link X has not seen yet, so it fetches the approved picture rather than a SERVED one it kept
+    const shareText = `${t('ld.ap.st.shareText', { no, ourX: `@${xHandle.replace(/^@/, '')}` })}\n${shareLink(found.card.code)}?ok`;
     return (
       <div className="ap-status" data-testid="ap-status" data-review={found.review}>
-        <div className="ap-status__card">
-          <CardCanvas card={art(found.card)} label={t('ld.ap.cardAria', { no: String(found.card.no).padStart(4, '0'), handle: `@${found.card.handle}` })} />
-          <Stamp key={found.review} className="ap-status__stamp" text={t(st.key)} sub={t('ld.ap.st.stampSub')} tone={st.tone} size="lg" rotate={-12} animateIn data-testid="ap-status-stamp" />
-        </div>
+        <CardCanvas key={found.card.code} card={card} review={found.review} label={t('ld.ap.st.cardAria', { no, handle: `@${found.card.handle}`, review: t(REVIEW_WORD[found.review]) })} />
         <p className="ap-lede" data-testid="ap-status-text">
           {t(TEXT[found.review])}
         </p>
+        {approved && (
+          <div className="ap-status__share">
+            <a className="kb-btn kb-btn--primary kb-btn--md" href={xIntent(shareText)} target="_blank" rel="noreferrer" data-testid="ap-status-x">
+              <XIcon size={18} />
+              <span className="kb-btn__label">
+                <span className="kb-btn__text">{t('ld.ap.st.shareX')}</span>
+              </span>
+            </a>
+            <button type="button" className="ap-download" onClick={() => downloadCard(card, found.review)} data-testid="ap-status-download">
+              <Icon name="download" size={16} />
+              {t('ld.ap.download')}
+            </button>
+          </div>
+        )}
         <Button variant="secondary" size="sm" onClick={() => setFound(null)}>
           {t('ld.ap.st.again')}
         </Button>
@@ -541,15 +571,7 @@ function Served({
   const [busy, setBusy] = useState(false);
   // this visit's answer: X showed the post (true), or did not answer and the link was kept unchecked (false)
   const [verified, setVerified] = useState<boolean | null>(null);
-  const download = () => {
-    const c = document.createElement('canvas');
-    draw(c, art(card));
-    try {
-      c.toBlob((b) => b && saveBlob(b, `coinnibal-early-card-${no}.png`), 'image/png');
-    } catch {
-      /* a tainted or unsupported canvas: nothing to save */
-    }
-  };
+  const download = () => downloadCard(art(card));
   const sendLink = async (e: FormEvent) => {
     e.preventDefault();
     const u = url.trim();

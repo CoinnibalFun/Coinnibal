@@ -1,4 +1,4 @@
-import { APPETIZER_IMAGE } from '@coinnibal/shared';
+import { APPETIZER_IMAGE, type AppetizerReview } from '@coinnibal/shared';
 import { drawRisoCoin } from './coin';
 import { hash32, lookForHandle, seeded } from './handleLook';
 import { ELYSIUM, INK, SHADE, TEXT_INKS } from './palette';
@@ -22,18 +22,20 @@ export interface AppetizerFonts {
 }
 
 /**
- * Optional, for the page's live preview and its reveal: `stamp` is the SERVED stamp's scale (0 leaves it off, 1 has it
+ * Optional, for the page's live preview and its reveal: `stamp` is the stamp's scale (0 leaves it off, 1 has it
  * landed, above 1 it is still in the air). A card with no number yet (`no` 0, the preview) never gets the stamp.
+ * `review`: the team's decision stamped in place of SERVED (green APPROVED, red REJECTED, amber IN REVIEW).
  */
 export interface AppetizerDrawOpts {
   stamp?: number;
+  review?: AppetizerReview;
 }
 
 /*
  * The card: a menu card from the Coinnibal kitchen, taped on a teal gingham tablecloth. On the left the menu ("The
  * Appetizer", table for @handle, the order number, the day it was served); on the right the handle's own coin sits on
  * a plate with a napkin tucked under its chin, fork and knife beside it (in a world where coins eat coins, the guest
- * and the dish are the same thing). A red SERVED stamp lands on the menu. Laid out for 1200 × 675 and read at about
+ * and the dish are the same thing). A red SERVED stamp lands on the menu (or the team's decision: `review`). Laid out for 1200 × 675 and read at about
  * 500 px wide on X: big type, thick ink, nothing small that matters.
  */
 
@@ -43,6 +45,9 @@ const TAU = Math.PI * 2;
 const STONE = ELYSIUM.stone;
 const TEAL_INK = TEXT_INKS.day.teal;
 const RED_INK = TEXT_INKS.day.down;
+/** A stamp-pad green, plainly green next to the card's teal inks. */
+const GREEN_INK = '#1E8A4C';
+const AMBER_INK = TEXT_INKS.day.sun;
 const SHADOW = 'rgba(2, 14, 17, 0.62)';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -408,15 +413,27 @@ function earlyTag(ctx: CanvasRenderingContext2D, x: number, baseline: number, fo
   return w;
 }
 
-/** The red SERVED stamp, centred at (x, y): a rubber stamp's double frame, pressed at `scale` (1 = landed). */
-function servedStamp(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, fonts: AppetizerFonts): void {
+/** Each stamp's word and ink: SERVED (no decision shown), or the team's decision. */
+const STAMPS: Record<AppetizerReview | 'served', { word: string; ink: string }> = {
+  served: { word: 'SERVED', ink: RED_INK },
+  approved: { word: 'APPROVED', ink: GREEN_INK },
+  rejected: { word: 'REJECTED', ink: RED_INK },
+  pending: { word: 'IN REVIEW', ink: AMBER_INK },
+};
+
+/**
+ * The rubber stamp, centred at (x, y): a double frame, the word in the middle (sized to fit it), the kitchen above and
+ * "Early card" below, every line centred on the frame. Pressed at `scale` (1 = landed).
+ */
+function cardStamp(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, fonts: AppetizerFonts, kind: AppetizerReview | 'served'): void {
+  const { word, ink } = STAMPS[kind];
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-0.2 + (scale - 1) * 0.35);
   ctx.scale(scale, scale);
   ctx.globalAlpha = scale > 1 ? Math.max(0.25, 0.9 - (scale - 1) * 0.6) : 0.9;
-  ctx.strokeStyle = RED_INK;
-  ctx.fillStyle = RED_INK;
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
   ctx.lineWidth = 6;
   roundRect(ctx, -124, -60, 248, 120, 12);
   ctx.stroke();
@@ -424,11 +441,12 @@ function servedStamp(ctx: CanvasRenderingContext2D, x: number, y: number, scale:
   roundRect(ctx, -113, -49, 226, 98, 7);
   ctx.stroke();
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `800 52px ${fonts.display}`;
+  const size = fit(ctx, word, 800, fonts.display, 52, 200, 30);
+  ctx.font = `800 ${size}px ${fonts.display}`;
   ctx.textAlign = 'center';
-  ctx.fillText('SERVED', 0, 19);
-  caps(ctx, 'Coinnibal kitchen', 0, -27, 14, RED_INK, fonts.mono, 'center', 700);
-  caps(ctx, 'Early card', 0, 40, 14, RED_INK, fonts.mono, 'center', 700);
+  ctx.fillText(word, 0, 19 - (52 - size) * 0.36);
+  caps(ctx, 'Coinnibal kitchen', 0, -27, 14, ink, fonts.mono, 'center', 700);
+  caps(ctx, 'Early card', 0, 40, 14, ink, fonts.mono, 'center', 700);
   ctx.restore();
 }
 
@@ -591,7 +609,8 @@ export function drawAppetizerCard(ctx: CanvasRenderingContext2D, card: Appetizer
 
   // the stamp, pressed over the corner of the details
   const ss = opts.stamp ?? 1;
-  if (served && ss > 0) servedStamp(ctx, R - 88, Y + CH - 80, ss * 0.92, fonts);
+  // a decision stamp a little larger than SERVED: it is the news
+  if (served && ss > 0) cardStamp(ctx, R - 92, Y + CH - 84, ss * (opts.review ? 1.04 : 0.92), fonts, opts.review ?? 'served');
   ctx.restore(); // the card's tilt
 
   // the tape that holds the menu to the table
