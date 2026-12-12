@@ -125,16 +125,23 @@ describe('the Appetizer on the landing', { timeout: 30_000 }, () => {
     const status = await within(dialog).findByTestId('ap-status');
     expect(calls.filter((c) => c.path === '/api/appetizer/status').at(-1)?.body).toEqual({ handle: 'satoshi_nibbles' });
     expect(status.getAttribute('data-review')).toBe('approved');
-    const stamp = within(status).getByTestId('ap-status-stamp');
-    expect(stamp.textContent).toContain('APPROVED');
-    expect(stamp.className).toContain('kb-tone-up');
+    // the decision is stamped on the card itself
+    expect(within(status).getByRole('img').getAttribute('aria-label')).toContain('stamped APPROVED');
+    // an approved card can be posted on X, with a link X has not kept a SERVED picture for
+    const x = within(status).getByTestId('ap-status-x') as HTMLAnchorElement;
+    const text = new URL(x.href).searchParams.get('text') ?? '';
+    expect(text).toContain('No. 0042 is approved');
+    expect(text).toContain(`/appetizer/${CARD.code}?ok`);
+    expect(within(status).getByTestId('ap-status-download')).toBeTruthy();
 
     review = 'rejected';
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check another card' }));
     fireEvent.click(within(dialog).getByTestId('ap-status-check'));
-    const red = await within(dialog).findByTestId('ap-status-stamp');
-    expect(red.textContent).toContain('REJECTED');
-    expect(red.className).toContain('kb-tone-down');
+    const red = await within(dialog).findByTestId('ap-status');
+    expect(within(red).getByRole('img').getAttribute('aria-label')).toContain('stamped REJECTED');
+    // nothing to share on a rejected card
+    expect(within(red).queryByTestId('ap-status-x')).toBeNull();
+    expect(within(red).queryByTestId('ap-status-download')).toBeNull();
   });
 
   it('says plainly it is an early card and not a WL spot', async () => {

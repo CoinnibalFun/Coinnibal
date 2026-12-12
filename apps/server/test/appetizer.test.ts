@@ -313,10 +313,24 @@ describe('the Appetizer: claims, post links, the share page and the admin list',
     expect(((await h.call('GET', '/api/admin/appetizers?review=pending', { wallet: h.admin })).body as AppetizerList).items).toHaveLength(2);
     expect((await h.call('GET', '/api/admin/appetizers?review=nope', { wallet: h.admin })).status).toBe(400);
     expect((await h.call('GET', '/api/admin/appetizers.csv', { wallet: h.admin })).text.split('\r\n')[1]).toMatch(/,rejected,\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
-    // approved instead, then back to pending (no date)
+    // the public page and picture never show a rejection: SERVED, as before
+    const png = async () => Buffer.from(await (await fetch(`http://127.0.0.1:${h.port}/appetizer/${code}.png`)).arrayBuffer());
+    const served = await png();
+    const at = body.entry.at;
+    expect((await h.call('GET', `/appetizer/${code}`)).text).toContain(`<title>The Appetizer is out · Early card No. 0001`);
+    expect((await h.call('GET', `/appetizer/${code}`)).text).toContain(`.png?v=${at}"`);
+    // approved instead: the page says so, and its picture (a new URL for X) carries the APPROVED stamp
     expect(((await h.call('PUT', path, { wallet: h.admin, body: { review: 'approved' } })).body as typeof body)).toMatchObject({ entry: { review: 'approved' }, approved: 1, rejected: 0 });
+    const page = (await h.call('GET', `/appetizer/${code}`)).text;
+    expect(page).toContain('<title>Approved · Early card No. 0001 · @Nibbler_01</title>');
+    expect(page).toContain(`<meta property="og:image" content="https://coinnibal.fun/appetizer/${code}.png?v=${at}-ok">`);
+    const ok = await png();
+    expect(ok.subarray(1, 4).toString()).toBe('PNG');
+    expect(ok.equals(served)).toBe(false);
+    // then back to pending (no date): SERVED again
     const back = (await h.call('PUT', path, { wallet: h.admin, body: { review: 'pending' } })).body as typeof body;
     expect(back).toMatchObject({ entry: { review: 'pending', reviewedAt: null }, approved: 0, rejected: 0 });
+    expect((await png()).equals(served)).toBe(true);
   });
 
   it('anyone checks a card by its X handle alone: the review with it, never the wallet, also after the Appetizer ended', async () => {
@@ -624,5 +638,6 @@ describe('the Appetizer: input helpers', () => {
     const html = appetizerPage({ code: 'AbCdEfGhIj', no: 42, handle: 'a_b', at: 0 }, 'https://coinnibal.fun');
     expect(html).toContain('The Appetizer is out · Early card No. 0042 · @a_b');
     expect(html).not.toMatch(/<script/i);
+    expect(appetizerPage({ code: 'AbCdEfGhIj', no: 42, handle: 'a_b', at: 0 }, 'https://coinnibal.fun', true)).toContain('Approved · Early card No. 0042 · @a_b');
   });
 });

@@ -544,6 +544,8 @@ export class AppetizerService {
     if (e.review !== review) {
       e.review = review;
       e.reviewedAt = review === 'pending' ? null : this.now();
+      // the picture shows APPROVED only while approved: drawn anew
+      this.png.delete(e.code);
       this.changed();
     }
     return { ...e };
@@ -591,7 +593,7 @@ export class AppetizerService {
         // the page runs no script at all
         'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
       });
-      res.end(req.method === 'HEAD' ? undefined : appetizerPage(publicCard(e), origin));
+      res.end(req.method === 'HEAD' ? undefined : appetizerPage(publicCard(e), origin, e.review === 'approved'));
       return true;
     }
     const send = (png: Buffer) => {
@@ -616,13 +618,14 @@ export class AppetizerService {
         return true;
       }
       const at = e.at;
-      draw = this.renderer.render({ kind: 'appetizer', card: { no: e.no, handle: e.handle, at }, site: siteHostOf(origin) });
+      const approved = e.review === 'approved';
+      draw = this.renderer.render({ kind: 'appetizer', card: { no: e.no, handle: e.handle, at }, site: siteHostOf(origin), approved });
       this.drawing.set(code, draw);
       draw.then(
         (png) => {
           this.drawing.delete(code);
-          // a card deleted or redated while it was drawn is not cached
-          if (this.byCode.get(code) !== e || e.at !== at) return;
+          // a card deleted, redated or reviewed while it was drawn is not cached
+          if (this.byCode.get(code) !== e || e.at !== at || (e.review === 'approved') !== approved) return;
           this.png.set(code, png);
           if (this.png.size > PNG_CACHE) this.png.delete(this.png.keys().next().value!);
         },
@@ -659,14 +662,23 @@ export class AppetizerService {
   }
 }
 
-/** The share page: the Open Graph and Twitter card tags (X shows the card), then on to the landing's card stand. */
-export function appetizerPage(card: AppetizerCard, origin: string): string {
-  // in step with the post the sheet writes (`ld.ap.postText`): "The Appetizer is out", a seat before the coinnibals
-  const title = `The Appetizer is out · Early card No. ${appetizerNo(card.no)} · @${card.handle}`;
-  const desc = `Grabbed my seat before the coinnibals showed up. A ${BRAND_NAME} early card for early fans.`;
+/**
+ * The share page: the Open Graph and Twitter card tags (X shows the card), then on to the landing's card stand.
+ * `approved`: the card the team approved, its post and picture say so (the picture's URL changes with it, as X keeps
+ * images by URL).
+ */
+export function appetizerPage(card: AppetizerCard, origin: string, approved = false): string {
+  // in step with the posts the sheet writes (`ld.ap.postText`, `ld.ap.st.shareText`)
+  const title = approved
+    ? `Approved · Early card No. ${appetizerNo(card.no)} · @${card.handle}`
+    : `The Appetizer is out · Early card No. ${appetizerNo(card.no)} · @${card.handle}`;
+  const desc = approved
+    ? `The team checked every early card by hand, and this one is approved. A ${BRAND_NAME} early card for early fans.`
+    : `Grabbed my seat before the coinnibals showed up. A ${BRAND_NAME} early card for early fans.`;
   const page = `${origin}${appetizerPath(card.code)}`;
   // the date in the URL: a redated card (`refresh`) is a new picture to X, which keeps images by URL
-  const img = `${page}.png?v=${card.at}`;
+  const v = `${card.at}${approved ? '-ok' : ''}`;
+  const img = `${page}.png?v=${v}`;
   const landing = `${origin}/#appetizer`;
   return `<!doctype html>
 <html lang="en">
@@ -693,7 +705,7 @@ export function appetizerPage(card: AppetizerCard, origin: string): string {
 <style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:#0F2A30;color:#F6EEDA;font-family:system-ui,sans-serif;padding:24px;box-sizing:border-box}img{max-width:min(100%,900px);height:auto;border-radius:18px;border:4px solid #04181C}a{display:inline-block;padding:14px 28px;border-radius:999px;background:#F2C14E;color:#04181C;font-weight:700;text-decoration:none;border:3px solid #04181C}</style>
 </head>
 <body>
-<img src="${esc(appetizerPath(card.code))}.png?v=${card.at}" width="${APPETIZER_IMAGE.width}" height="${APPETIZER_IMAGE.height}" alt="${esc(title)}">
+<img src="${esc(appetizerPath(card.code))}.png?v=${v}" width="${APPETIZER_IMAGE.width}" height="${APPETIZER_IMAGE.height}" alt="${esc(title)}">
 <a href="${esc(landing)}">Get your own early card</a>
 </body>
 </html>

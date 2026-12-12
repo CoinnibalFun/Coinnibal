@@ -425,15 +425,16 @@ function boardRow(ctx: SKRSContext2D, r: ShareBoardRow, x: number, y: number, w:
 
 /**
  * An Appetizer card (`APPETIZER_IMAGE`, 1200 x 675 PNG): `drawAppetizerCard` of `@coinnibal/art` on @napi-rs/canvas,
- * with the server's fonts. It carries the handle and the number only, never the wallet. Throws when the canvas cannot
- * load (see `shareCardSelfCheck`).
+ * with the server's fonts. It carries the handle and the number only, never the wallet. `approved`: the green APPROVED
+ * stamp in place of SERVED (a rejected or undecided card keeps SERVED: the public picture never shows a rejection).
+ * Throws when the canvas cannot load (see `shareCardSelfCheck`).
  */
-export function renderAppetizerCard(c: Pick<AppetizerCard, 'no' | 'handle' | 'at'>, site: string = SITE_HOST_DEFAULT): Buffer {
+export function renderAppetizerCard(c: Pick<AppetizerCard, 'no' | 'handle' | 'at'>, site: string = SITE_HOST_DEFAULT, approved = false): Buffer {
   const lib = canvasModule();
   if (!lib) throw new Error(`@napi-rs/canvas is not available: ${canvasError}`);
   fonts();
   const canvas = lib.createCanvas(APPETIZER_IMAGE.width, APPETIZER_IMAGE.height);
   const ctx = canvas.getContext('2d');
-  drawAppetizerCard(ctx as unknown as CanvasRenderingContext2D, { no: c.no, handle: c.handle, at: c.at, host: site }, { display: 'Fraunces', body: 'DM Sans', mono: monoFamily });
+  drawAppetizerCard(ctx as unknown as CanvasRenderingContext2D, { no: c.no, handle: c.handle, at: c.at, host: site }, { display: 'Fraunces', body: 'DM Sans', mono: monoFamily }, approved ? { review: 'approved' } : {});
   return canvas.toBuffer('image/png');
 }
