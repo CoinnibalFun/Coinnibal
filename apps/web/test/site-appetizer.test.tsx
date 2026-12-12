@@ -95,41 +95,42 @@ describe('the Appetizer on the landing', { timeout: 30_000 }, () => {
     expect(slip.closest('.ld-hero')).toBeTruthy();
   });
 
-  it('ended: "Check my card" shows the card with the team\'s stamp, and the same answer for a wrong wallet or handle', async () => {
+  it('ended: "Check my card" takes the X handle alone and shows the card with the team\'s stamp', async () => {
     saveAppetizer(CARD);
     let review = 'approved';
     const { calls } = serve(false, undefined, {
       'POST /api/appetizer/status': (c: Call) =>
-        (c.body as { handle: string }).handle === 'Satoshi_Nibbles' ? { card: CARD, review } : json(404, { error: 'not_found', message: 'No early card for that wallet and handle.' }),
+        (c.body as { handle: string }).handle.toLowerCase() === 'satoshi_nibbles' ? { card: CARD, review } : json(404, { error: 'not_found', message: 'No early card for that X handle.' }),
     });
     render(<Landing />);
     fireEvent.click(await screen.findByTestId('ld-appetizer-check'));
     const dialog = await screen.findByRole('dialog', undefined, { timeout: 5000 });
     expect(within(dialog).getByText('Check your early card')).toBeTruthy();
-    // the handle this browser keeps is filled in; the wallet is never kept
-    expect((within(dialog).getByLabelText('X handle') as HTMLInputElement).value).toBe('Satoshi_Nibbles');
+    // no wallet asked; the handle this browser keeps is filled in
+    expect(within(dialog).queryByLabelText('Wallet address')).toBeNull();
+    const handle = within(dialog).getByLabelText('X handle') as HTMLInputElement;
+    expect(handle.value).toBe('Satoshi_Nibbles');
+
+    fireEvent.change(handle, { target: { value: '' } });
     fireEvent.click(within(dialog).getByTestId('ap-status-check'));
-    expect(await within(dialog).findByText('Enter your wallet address.')).toBeTruthy();
+    expect(await within(dialog).findByText('Enter your X handle.')).toBeTruthy();
     expect(calls.some((c) => c.path === '/api/appetizer/status')).toBe(false);
 
-    fireEvent.change(within(dialog).getByLabelText('Wallet address'), { target: { value: WALLET } });
-    fireEvent.change(within(dialog).getByLabelText('X handle'), { target: { value: '@someone_else' } });
+    fireEvent.change(handle, { target: { value: '@someone_else' } });
     fireEvent.click(within(dialog).getByTestId('ap-status-check'));
-    expect((await within(dialog).findByRole('alert')).textContent).toContain('No early card for that wallet and handle');
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('No early card for that X handle');
 
-    fireEvent.change(within(dialog).getByLabelText('X handle'), { target: { value: 'Satoshi_Nibbles' } });
+    fireEvent.change(handle, { target: { value: '@satoshi_nibbles' } });
     fireEvent.click(within(dialog).getByTestId('ap-status-check'));
     const status = await within(dialog).findByTestId('ap-status');
-    expect(calls.filter((c) => c.path === '/api/appetizer/status').at(-1)?.body).toEqual({ wallet: WALLET, handle: 'Satoshi_Nibbles' });
+    expect(calls.filter((c) => c.path === '/api/appetizer/status').at(-1)?.body).toEqual({ handle: 'satoshi_nibbles' });
     expect(status.getAttribute('data-review')).toBe('approved');
     const stamp = within(status).getByTestId('ap-status-stamp');
     expect(stamp.textContent).toContain('APPROVED');
     expect(stamp.className).toContain('kb-tone-up');
-    expect(within(status).getByTestId('ap-status-text').textContent).toContain('approved');
 
     review = 'rejected';
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check another card' }));
-    fireEvent.change(within(dialog).getByLabelText('Wallet address'), { target: { value: WALLET } });
     fireEvent.click(within(dialog).getByTestId('ap-status-check'));
     const red = await within(dialog).findByTestId('ap-status-stamp');
     expect(red.textContent).toContain('REJECTED');

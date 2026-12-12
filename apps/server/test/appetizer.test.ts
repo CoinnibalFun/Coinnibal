@@ -319,26 +319,24 @@ describe('the Appetizer: claims, post links, the share page and the admin list',
     expect(back).toMatchObject({ entry: { review: 'pending', reviewedAt: null }, approved: 0, rejected: 0 });
   });
 
-  it('a visitor checks their own card: wallet and handle both, the review with it, also after the Appetizer ended', async () => {
+  it('anyone checks a card by its X handle alone: the review with it, never the wallet, also after the Appetizer ended', async () => {
     const code = first.card.code;
-    const check = (wallet: unknown, handle: unknown) => h.call('POST', '/api/appetizer/status', { body: { wallet, handle } });
-    expect((await check(alice, '@nibbler_01')).body).toEqual({ card: first.card, review: 'pending' });
+    const check = (handle: unknown) => h.call('POST', '/api/appetizer/status', { body: { handle } });
+    const r = await check('@nibbler_01');
+    expect(r.body).toEqual({ card: first.card, review: 'pending' });
+    expect(r.text.toLowerCase()).not.toContain(alice.toLowerCase());
     await h.call('PUT', `/api/admin/appetizers/${code}/review`, { wallet: h.admin, body: { review: 'approved' } });
-    expect((await check(alice.toLowerCase(), 'Nibbler_01')).body).toMatchObject({ card: { code }, review: 'approved' });
+    expect((await check('NIBBLER_01')).body).toMatchObject({ card: { code }, review: 'approved' });
+    expect((await check('https://x.com/Nibbler_01')).body).toMatchObject({ review: 'approved' });
     await h.call('PUT', `/api/admin/appetizers/${code}/review`, { wallet: h.admin, body: { review: 'rejected' } });
-    expect((await check(alice, 'Nibbler_01')).body).toMatchObject({ review: 'rejected' });
-    // the wrong handle and an unknown wallet answer alike: a wallet never reveals its handle
-    const wrong = await check(alice, 'CoinFan');
-    const unknown = await check(testSigner().address, 'Nibbler_01');
-    expect(wrong.status).toBe(404);
-    expect(unknown.status).toBe(404);
-    expect(wrong.body).toEqual(unknown.body);
-    expect((await check('0x12', 'Nibbler_01')).status).toBe(400);
-    expect((await check(alice, 'not a handle!')).status).toBe(400);
+    expect((await check('Nibbler_01')).body).toMatchObject({ review: 'rejected' });
+    expect((await check('nobody_here')).status).toBe(404);
+    expect((await check('not a handle!')).status).toBe(400);
+    expect((await check(undefined)).status).toBe(400);
     expect((await h.call('GET', '/api/appetizer/status')).status).toBe(405);
     // closed for new cards, open for checks
     await h.app.site.store.updateSettings({ appetizerOpen: false });
-    expect((await check(alice, 'Nibbler_01')).status).toBe(200);
+    expect((await check('Nibbler_01')).status).toBe(200);
     await h.app.site.store.updateSettings({ appetizerOpen: true });
     await h.call('PUT', `/api/admin/appetizers/${code}/review`, { wallet: h.admin, body: { review: 'pending' } });
   });

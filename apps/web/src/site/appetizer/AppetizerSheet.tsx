@@ -155,14 +155,12 @@ const STAMP = { approved: { tone: 'up', key: 'ld.ap.st.approved' }, rejected: { 
 const TEXT = { approved: 'ld.ap.st.approvedText', rejected: 'ld.ap.st.rejectedText', pending: 'ld.ap.st.pendingText' } as const;
 
 /**
- * "Check my card" (the ended slip): the visitor's wallet and X handle (the handle prefilled from the card this browser
- * keeps), then their card with the team's decision stamped on it. Both must match one card: the server answers the
- * same 404 whichever is wrong.
+ * "Check my card" (the ended slip): the visitor's X handle (prefilled from the card this browser keeps), then that
+ * card with the team's decision stamped on it. The answer never carries the wallet.
  */
 function Status() {
   const t = useT();
   const kept = useStoredAppetizer();
-  const [wallet, setWallet] = useState('');
   const [handle, setHandle] = useState(kept?.handle ?? '');
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
@@ -170,18 +168,15 @@ function Status() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const typed = typedHandle(handle);
-    const bad: Errors = {
-      wallet: !wallet.trim() ? t('ld.ap.err.walletEmpty') : isEvmAddress(wallet.trim()) ? undefined : t('ld.ap.err.wallet'),
-      handle: !handle.trim() ? t('ld.ap.err.handleEmpty') : typed ? undefined : t('ld.ap.err.handle'),
-    };
-    if (bad.wallet || bad.handle) {
-      setErrors(bad);
+    const bad = !handle.trim() ? t('ld.ap.err.handleEmpty') : typed ? undefined : t('ld.ap.err.handle');
+    if (bad) {
+      setErrors({ handle: bad });
       return;
     }
     setBusy(true);
     setErrors({});
     try {
-      setFound(await site.appetizer.status({ wallet: wallet.trim(), handle: typed! }));
+      setFound(await site.appetizer.status({ handle: typed! }));
     } catch (err) {
       const code = err instanceof SiteApiError ? String(err.code) : 'network';
       setErrors({
@@ -213,22 +208,6 @@ function Status() {
       <p className="ap-lede">{t('ld.ap.st.lede')}</p>
       <div className="ap-fields">
         <Field
-          label={t('ld.ap.wallet')}
-          error={errors.wallet}
-          value={wallet}
-          placeholder="0x…"
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          maxLength={60}
-          className="ap-field ap-field--wallet"
-          onChange={(e) => {
-            setWallet(e.target.value);
-            setErrors((x) => ({ ...x, wallet: undefined, form: undefined }));
-          }}
-        />
-        <Field
           label={t('ld.ap.handle')}
           error={errors.handle}
           value={handle}
@@ -242,7 +221,7 @@ function Status() {
           className="ap-field"
           onChange={(e) => {
             setHandle(e.target.value.replace(/^\s*@/, ''));
-            setErrors((x) => ({ ...x, handle: undefined, form: undefined }));
+            setErrors({});
           }}
         />
       </div>

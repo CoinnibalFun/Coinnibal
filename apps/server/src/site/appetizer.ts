@@ -436,13 +436,10 @@ export class AppetizerService {
     return e ? publicCard(e) : null;
   }
 
-  /**
-   * The card held by `wallet` under `handle` (any case), with the admin's decision; a 404 unless both match one card,
-   * the same answer whichever of the two is wrong.
-   */
-  status(wallet: string, handle: string): AppetizerStatusResponse {
-    const e = this.byWallet.get(wallet.toLowerCase());
-    if (!e || e.handle.toLowerCase() !== handle.toLowerCase()) throw new SiteFail(404, 'not_found', 'No early card for that wallet and handle.');
+  /** The card held under X handle `handle` (any case), with the admin's decision; a 404 when no card has it. */
+  status(handle: string): AppetizerStatusResponse {
+    const e = this.byHandle.get(handle.toLowerCase());
+    if (!e) throw new SiteFail(404, 'not_found', 'No early card for that X handle.');
     return { card: publicCard(e), review: e.review };
   }
 
@@ -459,11 +456,11 @@ export class AppetizerService {
     send(res, r.existing ? 200 : 201, r);
   }
 
-  /** `POST /api/appetizer/status {wallet, handle}`: open whether or not cards are handed out. */
+  /** `POST /api/appetizer/status {handle}`: open whether or not cards are handed out. Never answers with the wallet. */
   async statusRoute(req: IncomingMessage, res: ServerResponse, ip: string, read: (req: IncomingMessage, limit: number) => Promise<unknown>, send: (res: ServerResponse, status: number, body: unknown) => void): Promise<void> {
     if (!this.statusIp.allow(ip)) throw new SiteFail(429, 'rate_limited', 'Too many checks from here in the last hour. Try again later.');
     const body = obj(await read(req, APPETIZER_LIMITS.bodyBytes));
-    send(res, 200, this.status(claimWallet(body.wallet), claimHandle(body.handle)));
+    send(res, 200, this.status(claimHandle(body.handle)));
   }
 
   /** `POST /api/appetizer/<code>/post {url}`. */

@@ -343,7 +343,7 @@ export const site = {
       request<AppetizerPostResponse>(`/api/appetizer/${encodeURIComponent(code)}/post`, { method: 'POST', body: { url } satisfies AppetizerPostRequest }),
     /** `GET /api/appetizer/post`: our X post (`appetizerPostUrl`) for the sheet's box; `post: null` when X cannot show it. */
     ourPost: () => request<AppetizerOurPostResponse>('/api/appetizer/post'),
-    /** `POST /api/appetizer/status`: the card of this wallet and handle with the team's decision (404 `not_found` otherwise). */
+    /** `POST /api/appetizer/status`: the card of this X handle with the team's decision (404 `not_found` otherwise). */
     status: (body: AppetizerStatusRequest) => request<AppetizerStatusResponse>('/api/appetizer/status', { method: 'POST', body }),
   },
 };
