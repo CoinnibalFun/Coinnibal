@@ -396,8 +396,11 @@
     transform: translateX(4px);
   }
 }
-/* the Appetizer is over: the same slip, still and faded, a red "Ended" tag on its corner; nothing to click */
+/* the Appetizer is over: the same slip, still and faded, a red "Ended" tag on its corner. It wraps: the plate and the
+   words on the first row, the "Check my card" strip across its whole foot */
 .ld-ap__slip.is-ended {
+  flex-wrap: wrap;
+  row-gap: clamp(12px, 4cqi, 16px);
   cursor: default;
   animation: none;
 }
@@ -406,30 +409,45 @@
   transform: none;
   box-shadow: var(--sh-5);
 }
-.ld-ap__slip.is-ended > :not(.ld-ap__ended, .ld-ap__tape, .ld-ap__text),
-.ld-ap__slip.is-ended .ld-ap__text > :not(.ld-ap__check) {
+/* the tape moves left, clear of the "Ended" tag on the right corner */
+.ld-ap__slip.is-ended .ld-ap__tape {
+  left: 28%;
+}
+.ld-ap__slip.is-ended > :not(.ld-ap__ended, .ld-ap__tape, .ld-ap__check) {
   opacity: 0.55;
 }
-/* "Check my card": the one live thing on the ended slip (the visitor's card with the team's decision) */
+/* "Check my card": the one live thing on the ended slip (the visitor's card with the team's decision), a sun strip
+   under a dotted tear line, as wide as the slip */
 .ld-ap__check {
-  display: inline-flex;
+  position: relative;
+  display: flex;
+  flex: 1 0 100%;
   align-items: center;
-  align-self: flex-start;
-  gap: 6px;
-  margin-top: clamp(4px, 1.6cqi, 8px);
-  padding: clamp(5px, 1.8cqi, 8px) clamp(10px, 4cqi, 16px);
+  justify-content: center;
+  gap: 8px;
+  margin: clamp(6px, 2cqi, 10px) 0 0;
+  padding: clamp(9px, 3cqi, 12px) clamp(12px, 4cqi, 18px);
   border: var(--stroke-sm) solid var(--outline);
-  border-radius: var(--r-pill);
+  border-radius: 12px;
   background: var(--sun);
   box-shadow: var(--sh-2);
   font: inherit;
-  font-size: clamp(13px, 4.4cqi, 17px);
+  font-size: clamp(15px, 5cqi, 19px);
   font-weight: 800;
   line-height: 1.1;
   white-space: nowrap;
   color: #04181c;
   cursor: pointer;
   transition: transform var(--dur-1, 120ms) var(--ease-out), box-shadow var(--dur-1, 120ms) var(--ease-out);
+}
+.ld-ap__check::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: calc(-1 * clamp(10px, 3.4cqi, 14px));
+  border-top: 2px dashed var(--sand-2);
+  pointer-events: none;
 }
 .ld-ap__check:hover {
   transform: translate(-1px, -2px);
