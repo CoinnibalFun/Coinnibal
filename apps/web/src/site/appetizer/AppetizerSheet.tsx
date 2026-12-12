@@ -40,9 +40,12 @@ export function typedHandle(s: string): string | null {
 /** The card's share page, the link that goes in the post (X shows the card picture from its tags). */
 export const shareLink = (code: string): string => `https://${siteHost()}${appetizerPath(code)}`;
 
+/** What the status view stamps: the team's decision, or `incomplete` for a card whose X post never came. */
+type Verdict = AppetizerReview | 'incomplete';
+
 const art = (card: Pick<AppetizerCard, 'no' | 'handle' | 'at'>): AppetizerCardArt => ({ no: card.no, handle: card.handle, at: card.at, host: siteHost() });
 
-function draw(canvas: HTMLCanvasElement, card: AppetizerCardArt, stamp?: number, review?: AppetizerReview): void {
+function draw(canvas: HTMLCanvasElement, card: AppetizerCardArt, stamp?: number, review?: Verdict): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   if (canvas.width !== APPETIZER_IMAGE.width) canvas.width = APPETIZER_IMAGE.width;
@@ -51,7 +54,7 @@ function draw(canvas: HTMLCanvasElement, card: AppetizerCardArt, stamp?: number,
 }
 
 /** The card as a PNG download (`review`: the decision's stamp on it). */
-function downloadCard(card: AppetizerCardArt, review?: AppetizerReview): void {
+function downloadCard(card: AppetizerCardArt, review?: Verdict): void {
   const c = document.createElement('canvas');
   draw(c, card, undefined, review);
   try {
@@ -66,7 +69,7 @@ function downloadCard(card: AppetizerCardArt, review?: AppetizerReview): void {
  * lifts off the plate, then the SERVED stamp comes down and thumps); reduced motion draws the finished card at once.
  * `review`: the team's decision stamped in place of SERVED, pressed down as the card shows (no cloche).
  */
-function CardCanvas({ card, label, serve = false, review }: { card: AppetizerCardArt; label: string; serve?: boolean; review?: AppetizerReview }) {
+function CardCanvas({ card, label, serve = false, review }: { card: AppetizerCardArt; label: string; serve?: boolean; review?: Verdict }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   const [fonts, setFonts] = useState(0);
@@ -163,9 +166,9 @@ export default function AppetizerSheet({ open, onClose, xHandle, postUrl, mode =
   return <OrderSheet open={open} onClose={onClose} xHandle={xHandle} postUrl={postUrl} />;
 }
 
-const TEXT = { approved: 'ld.ap.st.approvedText', rejected: 'ld.ap.st.rejectedText', pending: 'ld.ap.st.pendingText' } as const;
+const TEXT = { approved: 'ld.ap.st.approvedText', rejected: 'ld.ap.st.rejectedText', pending: 'ld.ap.st.pendingText', incomplete: 'ld.ap.st.incompleteText' } as const;
 /** The decision in a word, for the card's screen-reader label. */
-const REVIEW_WORD = { approved: 'ld.ap.st.approved', rejected: 'ld.ap.st.rejected', pending: 'ld.ap.st.pending' } as const;
+const REVIEW_WORD = { approved: 'ld.ap.st.approved', rejected: 'ld.ap.st.rejected', pending: 'ld.ap.st.pending', incomplete: 'ld.ap.st.incomplete' } as const;
 
 /**
  * "Check my card" (the ended slip): the visitor's X handle (prefilled from the card this browser keeps), then that
@@ -204,14 +207,16 @@ function Status({ xHandle }: { xHandle: string }) {
   if (found) {
     const no = String(found.card.no).padStart(4, '0');
     const card = art(found.card);
-    const approved = found.review === 'approved';
+    // a card whose X post never came never applied: not "in review" (a decision the team made still shows)
+    const verdict: Verdict = found.review === 'pending' && found.posted === false ? 'incomplete' : found.review;
+    const approved = verdict === 'approved';
     // `?ok`: a link X has not seen yet, so it fetches the approved picture rather than a SERVED one it kept
     const shareText = `${t('ld.ap.st.shareText', { no, ourX: `@${xHandle.replace(/^@/, '')}` })}\n${shareLink(found.card.code)}?ok`;
     return (
-      <div className="ap-status" data-testid="ap-status" data-review={found.review}>
-        <CardCanvas key={found.card.code} card={card} review={found.review} label={t('ld.ap.st.cardAria', { no, handle: `@${found.card.handle}`, review: t(REVIEW_WORD[found.review]) })} />
+      <div className="ap-status" data-testid="ap-status" data-review={verdict}>
+        <CardCanvas key={found.card.code} card={card} review={verdict} label={t('ld.ap.st.cardAria', { no, handle: `@${found.card.handle}`, review: t(REVIEW_WORD[verdict]) })} />
         <p className="ap-lede" data-testid="ap-status-text">
-          {t(TEXT[found.review])}
+          {t(TEXT[verdict])}
         </p>
         {approved && (
           <div className="ap-status__share">
@@ -221,7 +226,7 @@ function Status({ xHandle }: { xHandle: string }) {
                 <span className="kb-btn__text">{t('ld.ap.st.shareX')}</span>
               </span>
             </a>
-            <button type="button" className="ap-download" onClick={() => downloadCard(card, found.review)} data-testid="ap-status-download">
+            <button type="button" className="ap-download" onClick={() => downloadCard(card, verdict)} data-testid="ap-status-download">
               <Icon name="download" size={16} />
               {t('ld.ap.download')}
             </button>

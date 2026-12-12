@@ -337,13 +337,16 @@ describe('the Appetizer: claims, post links, the share page and the admin list',
     const code = first.card.code;
     const check = (handle: unknown) => h.call('POST', '/api/appetizer/status', { body: { handle } });
     const r = await check('@nibbler_01');
-    expect(r.body).toEqual({ card: first.card, review: 'pending' });
+    // first's post went in earlier ("records the X post"): it applied
+    expect(r.body).toEqual({ card: first.card, review: 'pending', posted: true });
     expect(r.text.toLowerCase()).not.toContain(alice.toLowerCase());
     await h.call('PUT', `/api/admin/appetizers/${code}/review`, { wallet: h.admin, body: { review: 'approved' } });
     expect((await check('NIBBLER_01')).body).toMatchObject({ card: { code }, review: 'approved' });
     expect((await check('https://x.com/Nibbler_01')).body).toMatchObject({ review: 'approved' });
     await h.call('PUT', `/api/admin/appetizers/${code}/review`, { wallet: h.admin, body: { review: 'rejected' } });
     expect((await check('Nibbler_01')).body).toMatchObject({ review: 'rejected' });
+    // CoinFan never sent a post link: not applied
+    expect((await check('coinfan')).body).toMatchObject({ review: 'pending', posted: false });
     expect((await check('nobody_here')).status).toBe(404);
     expect((await check('not a handle!')).status).toBe(400);
     expect((await check(undefined)).status).toBe(400);

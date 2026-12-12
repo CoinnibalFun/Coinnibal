@@ -24,11 +24,12 @@ export interface AppetizerFonts {
 /**
  * Optional, for the page's live preview and its reveal: `stamp` is the stamp's scale (0 leaves it off, 1 has it
  * landed, above 1 it is still in the air). A card with no number yet (`no` 0, the preview) never gets the stamp.
- * `review`: the team's decision stamped in place of SERVED (green APPROVED, red REJECTED, amber IN REVIEW).
+ * `review`: the team's decision stamped in place of SERVED (green APPROVED, red REJECTED, amber IN REVIEW), or
+ * `incomplete`: grey NOT SENT, a card whose X post never came (it never applied, so nothing was reviewed).
  */
 export interface AppetizerDrawOpts {
   stamp?: number;
-  review?: AppetizerReview;
+  review?: AppetizerReview | 'incomplete';
 }
 
 /*
@@ -48,6 +49,8 @@ const RED_INK = TEXT_INKS.day.down;
 /** A stamp-pad green, plainly green next to the card's teal inks. */
 const GREEN_INK = '#1E8A4C';
 const AMBER_INK = TEXT_INKS.day.sun;
+/** A worn-pad grey: a card that never applied (no decision to stamp). */
+const STONE_INK = '#5F6B6E';
 const SHADOW = 'rgba(2, 14, 17, 0.62)';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -414,18 +417,19 @@ function earlyTag(ctx: CanvasRenderingContext2D, x: number, baseline: number, fo
 }
 
 /** Each stamp's word and ink: SERVED (no decision shown), or the team's decision. */
-const STAMPS: Record<AppetizerReview | 'served', { word: string; ink: string }> = {
+const STAMPS: Record<AppetizerReview | 'incomplete' | 'served', { word: string; ink: string }> = {
   served: { word: 'SERVED', ink: RED_INK },
   approved: { word: 'APPROVED', ink: GREEN_INK },
   rejected: { word: 'REJECTED', ink: RED_INK },
   pending: { word: 'IN REVIEW', ink: AMBER_INK },
+  incomplete: { word: 'NOT SENT', ink: STONE_INK },
 };
 
 /**
  * The rubber stamp, centred at (x, y): a double frame, the word in the middle (sized to fit it), the kitchen above and
  * "Early card" below, every line centred on the frame. Pressed at `scale` (1 = landed).
  */
-function cardStamp(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, fonts: AppetizerFonts, kind: AppetizerReview | 'served'): void {
+function cardStamp(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, fonts: AppetizerFonts, kind: AppetizerReview | 'incomplete' | 'served'): void {
   const { word, ink } = STAMPS[kind];
   ctx.save();
   ctx.translate(x, y);
