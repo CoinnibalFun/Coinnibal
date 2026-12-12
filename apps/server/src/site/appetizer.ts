@@ -440,7 +440,7 @@ export class AppetizerService {
   status(handle: string): AppetizerStatusResponse {
     const e = this.byHandle.get(handle.toLowerCase());
     if (!e) throw new SiteFail(404, 'not_found', 'No early card for that X handle.');
-    return { card: publicCard(e), review: e.review };
+    return { card: publicCard(e), review: e.review, posted: !!e.post };
   }
 
   // ---------- the routes ----------

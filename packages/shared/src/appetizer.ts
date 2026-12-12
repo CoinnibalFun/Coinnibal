@@ -19,7 +19,7 @@
  *   not blocked; the admin checks those by hand), except over a card's verified post: that one is never replaced by a
  *   link X cannot check (503 `x_unreachable`, the verified post kept).
  * - `POST /api/appetizer/status` (`AppetizerStatusRequest`) → `AppetizerStatusResponse`: the card of that X handle with
- *   the admin's decision (open also after the Appetizer ended); never the wallet. 404 `not_found` when no card has
+ *   the admin's decision and whether its X post was ever sent (open also after the Appetizer ended); never the wallet. 404 `not_found` when no card has
  *   the handle; 400 `bad_handle`; 429.
  * - `GET /api/appetizer/post` → `AppetizerOurPostResponse`: our X post (`SiteSettings.appetizerPostUrl`, never any
  *   other) as X's public embed endpoint shows it, for the sheet's post box; `post: null` while no post is set or X
@@ -137,6 +137,8 @@ export interface AppetizerStatusRequest {
 export interface AppetizerStatusResponse {
   card: AppetizerCard;
   review: AppetizerReview;
+  /** The card's X post was sent (its link is in): a card without one never applied, so it is not "in review". */
+  posted: boolean;
 }
 
 /** One card as the admin reads it. */

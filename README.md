@@ -90,7 +90,8 @@ The live values are always served by the site at [`/api/config`](https://coinnib
 - **The Appetizer.** A numbered early card for early fans, served on the site and shared on X. It has ended: the
   landing shows its slip marked "Ended" and no new card is handed out (`/admin` → Settings can reopen it). In
   `/admin` → Appetizers the team approves or rejects each card (a rejected one stays listed and marked); the slip's
-  "Check my card" shows a card (by its X handle) with the decision stamped on it. An approved card can be shared on X:
+  "Check my card" shows a card (by its X handle) with the decision stamped on it (a card whose X post link never came
+  reads NOT SENT, not in review). An approved card can be shared on X:
   its share page and picture then read APPROVED (a rejected one keeps its SERVED picture).
 
 ## Architecture

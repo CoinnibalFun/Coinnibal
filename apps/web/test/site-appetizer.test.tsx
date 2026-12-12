@@ -98,9 +98,10 @@ describe('the Appetizer on the landing', { timeout: 30_000 }, () => {
   it('ended: "Check my card" takes the X handle alone and shows the card with the team\'s stamp', async () => {
     saveAppetizer(CARD);
     let review = 'approved';
+    let posted = true;
     const { calls } = serve(false, undefined, {
       'POST /api/appetizer/status': (c: Call) =>
-        (c.body as { handle: string }).handle.toLowerCase() === 'satoshi_nibbles' ? { card: CARD, review } : json(404, { error: 'not_found', message: 'No early card for that X handle.' }),
+        (c.body as { handle: string }).handle.toLowerCase() === 'satoshi_nibbles' ? { card: CARD, review, posted } : json(404, { error: 'not_found', message: 'No early card for that X handle.' }),
     });
     render(<Landing />);
     fireEvent.click(await screen.findByTestId('ld-appetizer-check'));
@@ -142,6 +143,22 @@ describe('the Appetizer on the landing', { timeout: 30_000 }, () => {
     // nothing to share on a rejected card
     expect(within(red).queryByTestId('ap-status-x')).toBeNull();
     expect(within(red).queryByTestId('ap-status-download')).toBeNull();
+
+    // a card whose X post never came is not "in review": it never applied
+    review = 'pending';
+    posted = false;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check another card' }));
+    fireEvent.click(within(dialog).getByTestId('ap-status-check'));
+    const unsent = await within(dialog).findByTestId('ap-status');
+    expect(unsent.getAttribute('data-review')).toBe('incomplete');
+    expect(within(unsent).getByRole('img').getAttribute('aria-label')).toContain('stamped NOT SENT');
+    expect(within(unsent).getByTestId('ap-status-text').textContent).toContain('never completed');
+    expect(unsent.textContent).not.toContain('in review');
+    // with the post in, it is
+    posted = true;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check another card' }));
+    fireEvent.click(within(dialog).getByTestId('ap-status-check'));
+    expect((await within(dialog).findByTestId('ap-status')).getAttribute('data-review')).toBe('pending');
   });
 
   it('says plainly it is an early card and not a WL spot', async () => {
