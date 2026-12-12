@@ -791,8 +791,8 @@ export class SiteApi {
   /**
    * The Appetizer, open to every visitor (no session): `POST /api/appetizer {wallet, handle, followed, liked?}` claims a card (while
    * `appetizerOpen` is on), `POST /api/appetizer/<code>/post {url}` records the X post that shared it, `GET
-   * /api/appetizer/post` shows our X post (`appetizerPostUrl`) for the sheet's box, `POST /api/appetizer/status {wallet,
-   * handle}` the visitor's card and its review. Refusals answer
+   * /api/appetizer/post` shows our X post (`appetizerPostUrl`) for the sheet's box, `POST /api/appetizer/status {handle}`
+   * a card and its review by X handle. Refusals answer
    * `{ error: AppetizerError, message, field? }`.
    */
   private async appetizerRoutes(req: IncomingMessage, res: ServerResponse, path: string, ip: string): Promise<void> {
@@ -802,7 +802,7 @@ export class SiteApi {
       return this.appetizers.claimRoute(req, res, ip, this.store.settings.appetizerOpen, read, send);
     }
     if (path === '/api/appetizer/status') {
-      // a visitor's own card and the admin's decision on it (wallet and handle both): open after the Appetizer ended too
+      // a card and the admin's decision on it, by X handle (never the wallet): open after the Appetizer ended too
       this.method(req, 'POST');
       return this.appetizers.statusRoute(req, res, ip, read, send);
     }
