@@ -1161,15 +1161,16 @@ html[data-turn='back']::view-transition-old(root) {
 }
 
 /* wider than the 1440 px design: the whole site page is the 1440 layout scaled up with the window (header,
-   rail, hero, sections, footer and the sheets opened over them), never a 1312 px column in a sea of paper.
+   rail, hero, sections, footer and the sheets opened over them), but only a little: at most 1.15x (a 1656 px window).
+   A full 1920 or 2560 px screen at 1.33x or 1.78x read as a zoomed-in page, everything oversized.
    tan(atan2(a, b)) is the plain ratio a / b: 100vw / 1440px as a number, with no script, so the prerendered landing
    paints at its final size. Both lengths grow alike inside a zoomed box, so the ratio reads the same at any depth;
-   viewport units inside the page divide by --page-zoom (they would grow with the zoom). Past 2880 px the zoom stays
-   at 2 and the column centres again. The game (.kl-root, the arena) is not a site page and keeps its own size. */
+   viewport units inside the page divide by --page-zoom (they would grow with the zoom). Past 1656 px the zoom stays
+   at 1.15 and the column centres, the scenery running on to the edges. The game (.kl-root, the arena) is not a site page and keeps its own size. */
 @media (min-width: 1441px) {
   .st-root,
   :root:has(.st-root) :is(.kb-sheet-layer, .kb-toasts) {
-    --page-zoom: min(2, tan(atan2(100vw, 1440px)));
+    --page-zoom: min(1.15, tan(atan2(100vw, 1440px)));
     zoom: var(--page-zoom);
   }
 }
