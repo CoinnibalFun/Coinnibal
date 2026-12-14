@@ -39,8 +39,8 @@
   scroll-margin-top: calc(var(--ld-head-h) + 20px);
 }
 .ld-plate > .ld-wrap {
-  padding-top: clamp(40px, 6vw / var(--page-zoom, 1), 88px);
-  padding-bottom: clamp(56px, 8vw / var(--page-zoom, 1), 120px);
+  padding-top: clamp(32px, 4vw / var(--page-zoom, 1), 56px);
+  padding-bottom: clamp(44px, 5.5vw / var(--page-zoom, 1), 80px);
 }
 /* a landscape phone: the header already takes a fifth of the height, so a topic starts sooner under its plate */
 @media (max-height: 500px) and (orientation: landscape) {
@@ -1311,8 +1311,8 @@
   gap: clamp(32px, 5vw / var(--page-zoom, 1), 72px);
   /* the copy opens at the top like every plate, not halfway down the card fan */
   align-items: start;
-  padding-top: clamp(40px, 6vw / var(--page-zoom, 1), 88px);
-  padding-bottom: clamp(32px, 5vw / var(--page-zoom, 1), 64px);
+  padding-top: clamp(32px, 4vw / var(--page-zoom, 1), 56px);
+  padding-bottom: clamp(28px, 4vw / var(--page-zoom, 1), 48px);
 }
 /* the copy sits level with the middle of the card fan beside it */
 @media (min-width: 900px) {
@@ -1321,7 +1321,7 @@
   }
 }
 .ld-nft__why {
-  padding-bottom: 150px;
+  padding-bottom: 104px;
 }
 .ld-nft__title em {
   font-style: normal;
@@ -1594,16 +1594,16 @@
 .ld-arenas {
   background: var(--paper);
 }
+/* the title, then its status and line right under it: one block, nothing stranded across the page */
 .ld-arenas__head {
   display: grid;
-  grid-template-columns: 7fr 5fr;
-  gap: 24px 48px;
-  align-items: end;
+  gap: 16px;
 }
 .ld-arenas__aside {
   display: grid;
   gap: 10px;
   justify-items: start;
+  max-width: 640px;
 }
 .ld-arenas__aside p {
   margin: 0;
